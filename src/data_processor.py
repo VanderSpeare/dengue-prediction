@@ -776,6 +776,38 @@ def load_population_data(pop_file_path):
     return pop_agg
 
 
+def _load_district_population_lookup():
+    """
+    Tải từ điển dân số cấp Quận/Huyện theo năm (2023-2025) từ population_density_3years.csv.
+    Trả về dict {(province, district_norm, year): population}.
+    """
+    pop_3y_path = paths.DATA_DIR / "population" / "population_density_3years.csv"
+    if not pop_3y_path.exists():
+        return {}
+
+    try:
+        df_p = pd.read_csv(pop_3y_path)
+    except Exception as exc:
+        logger.warning(f"Could not read district population file {pop_3y_path}: {exc}")
+        return {}
+
+    if "level" in df_p.columns:
+        df_p = df_p[df_p["level"] == "district"].copy()
+
+    lookup = {}
+    for _, row in df_p.iterrows():
+        prov = str(row.get("province", "")).strip()
+        dist_raw = str(row.get("region_name", "")).strip()
+        dist_norm = "Thủ Đức" if dist_raw == "Thành Phố Thủ Đức" else dist_raw
+        if not prov or not dist_norm:
+            continue
+        for y, col in ((2023, "pop_2023"), (2024, "pop_2024"), (2025, "pop_2025")):
+            val = row.get(col)
+            if pd.notna(val) and float(val) > 0:
+                lookup[(prov, dist_norm, y)] = float(val)
+    return lookup
+
+
 def load_and_process_new_data(patient_file, pop_file):
     """
     Quy trình tích hợp toàn diện: Tỉnh > Quận > Phường > Tuyến phố > Cụm dịch khoanh vùng.
@@ -805,10 +837,26 @@ def load_and_process_new_data(patient_file, pop_file):
     # 2. Quận / Huyện
     if not dist_df.empty:
         dist_merged = pd.merge(dist_df, pop_df, on='province', how='left')
-        dist_merged['incidence_rate'] = (dist_merged['cases'] / dist_merged['population']) * 100000
-        dist_merged['incidence_rate'] = dist_merged['incidence_rate'].fillna(0)
         dist_merged['year'] = dist_merged['date'].dt.year
         dist_merged['month'] = dist_merged['date'].dt.month
+
+        dist_pop_lookup = _load_district_population_lookup()
+        if dist_pop_lookup:
+            def _resolve_district_pop(row):
+                prov = str(row.get('province', '')).strip()
+                dist_raw = str(row.get('district', '')).strip()
+                dist_norm = 'Thủ Đức' if dist_raw == 'Thành Phố Thủ Đức' else dist_raw
+                y_raw = row.get('year', 2024)
+                y_key = min(max(int(y_raw) if pd.notna(y_raw) else 2024, 2023), 2025)
+                dist_pop = dist_pop_lookup.get((prov, dist_norm, y_key))
+                if dist_pop and dist_pop > 0:
+                    return dist_pop
+                return row.get('population')
+
+            dist_merged['population'] = dist_merged.apply(_resolve_district_pop, axis=1)
+
+        dist_merged['incidence_rate'] = (dist_merged['cases'] / dist_merged['population']) * 100000
+        dist_merged['incidence_rate'] = dist_merged['incidence_rate'].fillna(0)
 
         # Gán tọa độ quận
         def lookup_dist_lat(row):
@@ -901,7 +949,11 @@ def merge_weather_features(df_cases: pd.DataFrame,
     df_out = df_cases.copy()
     df_out['_prov_key'] = df_out['province'].apply(strip_vn)
 
-    weather = weather.sort_values(['_prov_key', 'year', 'month'])
+    weather = (
+        weather.sort_values(['_prov_key', 'year', 'month'])
+        .drop_duplicates(subset=['_prov_key', 'year', 'month'], keep='last')
+        .copy()
+    )
     weather['rain_lag_1']     = weather['precipitation_sum']
     weather['temp_lag_1']     = weather['temp_mean']
     weather['humidity_lag_1'] = weather['humidity_mean']

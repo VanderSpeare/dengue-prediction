@@ -2771,7 +2771,11 @@ with tab1:
                                     unsafe_allow_html=True,
                                 )
                             with _p_col2:
-                                if st.button("🗑️", key=f"del_pin_{_p.get('id', _idx)}", help="Xóa ghim này"):
+                                if is_hcdc_officer and st.button(
+                                    "🗑️",
+                                    key=f"del_pin_{_p.get('id', _idx)}",
+                                    help="Xóa ghim này (Chỉ Cán bộ HCDC)",
+                                ):
                                     map_pins_service.delete_pin(_p.get("id", ""))
                                     load_cached_pins.clear()
                                     st.rerun()

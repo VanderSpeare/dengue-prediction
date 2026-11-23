@@ -257,31 +257,38 @@ Mô hình XGBoost đạt sai số dự báo khả quan trên tập kiểm địn
 | | **DANH MỤC CÁC BẢNG BIỂU** | xi |
 | | **DANH MỤC CÁC TỪ VIẾT TẮT** | xii |
 | **MỞ ĐẦU** | **LỜI MỞ ĐẦU** | **1** |
-| 1 | Tính cấp thiết và thực tiễn của đề tài | 1 |
-| 2 | Mục tiêu nghiên cứu và sản phẩm cần đạt được | 2 |
-| 3 | Đối tượng và phạm vi nghiên cứu | 3 |
-| 4 | Phương pháp nghiên cứu áp dụng | 3 |
-| 5 | Bố cục tổng quan của đồ án | 4 |
+| 1 | Tên đề tài, cơ sở khoa học và tính cấp thiết | 1 |
+| 2 | Tính thực tiễn và lý do thực hiện đề tài | 1 |
+| 3 | Mục tiêu nghiên cứu của đề tài | 2 |
+| 4 | Phương pháp nghiên cứu và nội dung công việc tương ứng | 3 |
+| 5 | Đối tượng và phạm vi nghiên cứu | 3 |
+| 6 | Đơn vị phối hợp, bối cảnh thực hiện và bố cục của báo cáo | 4 |
 | **CHƯƠNG 1** | **TỔNG QUAN TÀI LIỆU VÀ CƠ SỞ LÝ THUYẾT** | **5** |
-| 1.1 | Tổng quan tình hình nghiên cứu trong và ngoài nước | 5 |
-| 1.1.1 | Các nghiên cứu dịch tễ học và giám sát sốt xuất huyết truyền thống | 5 |
-| 1.1.2 | Các ứng dụng học máy và trí tuệ nhân tạo trong y tế dự phòng | 6 |
-| 1.1.3 | So sánh và điểm mới vượt trội của đề tài | 7 |
-| 1.2 | Cơ sở lý thuyết và các thuật toán cốt lõi | 8 |
-| 1.2.1 | Thuật toán Gradient Tree Boosting (XGBoost Regressor) | 8 |
-| 1.2.2 | Thuật toán dự báo chuỗi thời gian đệ quy đa bước (Recursive Forecasting) | 10 |
-| 1.2.3 | Kỹ thuật mã hóa chu kỳ lượng giác (Cyclical Trigonometric Encoding) | 11 |
-| 1.2.4 | Phương pháp tính tỷ suất mắc bệnh chuẩn hóa (Incidence Rate per 100k) | 12 |
-| 1.2.5 | Thuật toán bóc tách thực thể địa chỉ phân cấp bằng NLP Regex | 12 |
-| 1.2.6 | Giải thuật chuyển đổi Geodesic và tạo vùng đệm ổ dịch (Buffer Zoning) | 14 |
-| 1.2.7 | Chỉ số véc-tơ Breteau Index và mô hình mô phỏng kịch bản đa yếu tố | 15 |
-| 1.2.8 | Mô hình tính toán Chỉ số Rủi ro Đa chiều (Multi-modal Risk Index) | 16 |
-| 1.3 | Cơ sở kỹ thuật, công nghệ và thư viện phần mềm | 17 |
-| 1.3.1 | Ngôn ngữ lập trình Python và hệ sinh thái khoa học dữ liệu | 17 |
-| 1.3.2 | Hệ thống thông tin địa lý GeoPandas, Shapely và Leaflet | 18 |
-| 1.3.3 | Nền tảng Google GenAI SDK và Gemini 2.5 Flash | 19 |
-| 1.3.4 | Cơ sở dữ liệu đám mây MongoDB Atlas và kiến trúc Hybrid Cache | 20 |
-| 1.3.5 | Framework giao diện Streamlit và Plotly Express | 21 |
+| 1.1 | Tổng quan về bệnh sốt xuất huyết và tình hình dịch tễ tại Việt Nam | 5 |
+| 1.1.1 | Đặc điểm dịch tễ học, căn nguyên virus Dengue và véc-tơ truyền bệnh | 5 |
+| 1.1.2 | Phân loại lâm sàng và các dấu hiệu cảnh báo bệnh sốt xuất huyết | 6 |
+| 1.1.3 | Số liệu, xu hướng và tính chất mùa vụ tại Việt Nam và TP. Hồ Chí Minh | 7 |
+| 1.1.4 | Cơ sở xác định phạm vi và yêu cầu dữ liệu cho hệ thống cảnh báo sớm | 8 |
+| 1.2 | Tổng quan các nghiên cứu, hệ thống giám sát dịch bệnh đã có | 9 |
+| 1.2.1 | Khảo sát các hệ thống giám sát dịch bệnh trong nước và quốc tế | 9 |
+| 1.2.2 | So sánh tiếp cận dữ liệu, mô hình dự báo và hình thức trực quan hóa | 10 |
+| 1.2.3 | Điểm kế thừa và khoảng trống công nghệ đề tài hướng tới giải quyết | 11 |
+| 1.3 | Cơ sở lý thuyết về học máy dự báo chuỗi thời gian | 12 |
+| 1.3.1 | Nguyên lý thuật toán Gradient Boosting và XGBoost Regressor | 12 |
+| 1.3.2 | Thuật toán dự báo chuỗi thời gian đệ quy đa bước (Recursive Forecasting) | 14 |
+| 1.3.3 | Khái niệm đặc trưng trễ môi trường - khí hậu và biến tương tác | 15 |
+| 1.3.4 | Tính mùa vụ và kỹ thuật mã hóa chu kỳ lượng giác (Trigonometric Encoding) | 16 |
+| 1.3.5 | Phương pháp phân chia tập huấn luyện và kiểm thử theo trục thời gian | 17 |
+| 1.4 | Cơ sở lý thuyết về RAG và chatbot hỏi-đáp dựa trên tài liệu | 18 |
+| 1.4.1 | Nguyên lý kiến trúc truy xuất tăng cường (Retrieval-Augmented Generation) | 18 |
+| 1.4.2 | Quy trình phân đoạn tài liệu, biểu diễn Vector và Semantic Search | 19 |
+| 1.4.3 | Kỹ thuật sinh câu trả lời có căn cứ và Google Search Grounding | 20 |
+| 1.4.4 | Các nguyên tắc thiết kế chatbot y tế an toàn và bảo mật thông tin | 21 |
+| 1.5 | Cơ sở lý thuyết về phân tích địa không gian GIS và đánh giá rủi ro đa chiều | 22 |
+| 1.5.1 | Giải thuật chuyển đổi Geodesic và tạo vùng đệm ổ dịch (Buffer Zoning) | 22 |
+| 1.5.2 | Chỉ số véc-tơ Breteau Index và mô hình mô phỏng kịch bản đa yếu tố | 23 |
+| 1.5.3 | Mô hình tính toán Chỉ số Rủi ro Đa chiều (Multi-modal Risk Index) | 24 |
+| 1.5.4 | Tổng hợp công nghệ, thư viện và phiên bản áp dụng trong đồ án | 25 |
 | **CHƯƠNG 2** | **PHƯƠNG PHÁP THỰC HIỆN VÀ THIẾT KẾ HỆ THỐNG** | **23** |
 | 2.1 | Yêu cầu kỹ thuật và phân tích yêu cầu hệ thống | 23 |
 | 2.1.1 | Yêu cầu chức năng (Functional Requirements) | 23 |

@@ -1,0 +1,319 @@
+TRƯỜNG ĐẠI HỌC TÀI NGUYÊN VÀ MÔI TRƯỜNG TP.HCM
+
+KHOA CÔNG NGHỆ THÔNG TIN
+ĐỒ ÁN TỐT NGHIỆP
+NGÀNH CÔNG NGHỆ THÔNG TIN
+	XÂY DỰNG MÔ HÌNH DỰ BÁO BỆNH SỐT XUẤT HUYẾT 
+KẾT HỢP AI VÀ BẢN ĐỒ ARCGIS HỖ TRỢ CÔNG TÁC QUẢN LÝ DỊCH Ở THÀNH PHỐ HỒ CHÍ MINH
+ Giảng viên hướng dẫn: 	ThS. Cao Hữu Thanh Vũ 
+ Sinh viên thực hiện:    	Phạm Đại Trí
+ Mã số sinh viên: 		1050080080
+Lớp:    	10_CNPM1
+Khoá:    	2021 - 2025
+TP. Hồ Chí Minh, tháng 12 năm 2026 
+
+TRƯỜNG ĐẠI HỌC TÀI NGUYÊN VÀ MÔI TRƯỜNG TP.HCM
+KHOA: CÔNG NGHỆ THÔNG TIN
+XÂY DỰNG MÔ HÌNH DỰ BÁO BỆNH SỐT XUẤT HUYẾT 
+KẾT HỢP AI VÀ BẢN ĐỒ ARCGIS HỖ TRỢ CÔNG TÁC QUẢN LÝ DỊCH Ở THÀNH PHỐ HỒ CHÍ MINH
+Giảng viên hướng dẫn: 	ThS. Cao Hữu Thanh Vũ 
+Sinh viên thực hiện:    	Phạm Đại Trí
+Mã số sinh viên: 		1050080080
+Lớp       :    10_CNPM1
+Khoá     :    2021-2025
+TP. Hồ Chí Minh, tháng 12 năm 2026
+LỜI CẢM ƠN
+Lời đầu tiên ,em xin gửi lời cảm ơn chân thành và sâu sắc đến thạc sĩ Cao Hữu Thanh Vũ giảng viên hướng dẫn, người đã tận tình chỉ bảo, hỗ trợ em trong suốt quá trình thực hiện đề tài. nhờ sự định hướng chuyên môn, sự động viên và những góp ý quý báu từ thầy, em đã có thể hoàn thiện đề tài này một cách tốt nhất trong khả năng của mình. 
+Em cũng xin cảm ơn các thầy cô trong khoa công nghệ thông tin, những người đã dạy em các kiến thức nền tảng và cũng là những người định hướng em với các cách dạy, cách truyền đạt kiến thức riêng của mỗi thầy cô trong suốt những năm vừa qua để em có thể tự mình hoàn thiện đồ án này. 
+	Sinh viên thực hiện
+	Họ và Tên
+LỜI CAM ĐOAN
+Em xin cam đoan đồ án tốt nghiệp với đề tài “xây dựng mô hình dự báo bệnh sốt xuất huyết kết hợp ai và bản đồ arcgis hỗ trợ công tác quản lý dịch ở thành phố hồ chí minh” là thành quả nghiên cứu và thực hiện của cá nhân em dưới sự hướng dẫn của giảng viên hướng dẫn.
+Các nội dung và kết quả nghiên cứu và sản phẩm được trình bày trong đồ án là trung thực, được thực hiện trong quá trình nghiên cứu và xây dựng hệ thống. Những tài liệu, kiến thức, số liệu và kết quả tham khảo từ các nguồn khác đều được trích dẫn và ghi rõ nguồn theo quy định.
+Em xin chịu hoàn toàn trách nhiệm về tính trung thực và tính chính xác của đồ án. Nếu có bất kỳ sai phạm nào liên quan đến tính trung thực trong học thuật, em xin hoàn toàn chịu trách nhiệm trước nhà trường và các quy định hiện hành.
+	Sinh viên thực hiện
+	(ký tên và ghi rõ họ tên)
+NHẬN XÉT
+(giảng viên hướng dẫn)
+…………………………………………………………………………………………………………………
+…………………………………………………………………………………………………………………
+…………………………………………………………………………………………………………………
+…………………………………………………………………………………………………………………
+…………………………………………………………………………………………………………………
+…………………………………………………………………………………………………………………
+…………………………………………………………………………………………………………………
+…………………………………………………………………………………………………………………
+…………………………………………………………………………………………………………………
+…………………………………………………………………………………………………………………
+Kết luận: (Đồng ý hoặc Không đồng ý cho sinh viên nộp báo cáo)
+…………………………………………………………………………………………………………………
+…………………………………………………………………………………………………………………
+…………………………………………………………………………………………………………………
+NHẬN XÉT
+(giảng viên phản biện)
+…………………………………………………………………………………………………………………
+…………………………………………………………………………………………………………………
+…………………………………………………………………………………………………………………
+…………………………………………………………………………………………………………………
+…………………………………………………………………………………………………………………
+…………………………………………………………………………………………………………………
+…………………………………………………………………………………………………………………
+…………………………………………………………………………………………………………………
+…………………………………………………………………………………………………………………
+…………………………………………………………………………………………………………………
+Kết luận: (Đồng ý hoặc Không đồng ý cho sinh viên nộp báo cáo)
+…………………………………………………………………………………………………………………
+…………………………………………………………………………………………………………………
+…………………………………………………………………………………………………………………
+LỊCH LÀM VIỆC
+TÓM TẮT ĐỒ ÁN
+Sốt xuất huyết Dengue (SXH) là bệnh truyền nhiễm cấp tính do virus Dengue gây ra, truyền qua muỗi Aedes aegypti và Aedes albopictus, đe dọa trực tiếp đến sức khỏe cộng đồng tại các khu vực nhiệt đới và cận nhiệt đới. Tại Thành phố Hồ Chí Minh (TP.HCM), với mật độ dân cư tập trung cao, tốc độ đô thị hóa nhanh và điều kiện khí hậu nhiệt đới gió mùa đặc trưng, các đợt bùng phát dịch thường diễn biến phức tạp theo chu kỳ mùa mưa, gây áp lực to lớn lên hệ thống y tế dự phòng và công tác điều trị lâm sàng.
+Vấn đề nghiên cứu cốt lõi của đồ án là khắc phục những hạn chế cố hữu của công tác giám sát dịch tễ truyền thống: việc thu thập và phân tích dữ liệu thủ công gây độ trễ thông tin từ 1-2 tuần, thiếu mô hình định lượng dự báo sớm nguy cơ bùng dịch theo không gian và thời gian, chưa khai thác mối tương quan phi tuyến giữa khí tượng thủy văn - ổ bọ gậy - ca nhiễm, và người dân thiếu công cụ tự đánh giá nguy cơ, tiếp cận y tế một cách an toàn và khoa học.
+Mục tiêu chính của đề tài là xây dựng hoàn chỉnh Hệ thống thông minh tích hợp dự báo dịch bệnh sốt xuất huyết kết hợp trí tuệ nhân tạo (AI), hệ thống thông tin địa lý (GIS/ArcGIS) và nền tảng hỗ trợ y tế cộng đồng trực tuyến. Hệ thống hướng đến mục tiêu kép: hỗ trợ các cơ quan y tế dự phòng (HCDC, Trung tâm Y tế quận/huyện) chủ động giám sát cảnh báo sớm và quy hoạch dập dịch; đồng thời cung cấp cổng thông tin tra cứu, sàng lọc dấu hiệu cảnh báo và kết nối đặt lịch khám bệnh trực tiếp với cơ sở y tế.
+Kỹ thuật và thuật toán chủ chốt áp dụng trong đề tài bao gồm:
+• Mô hình học máy dự báo chuỗi thời gian: Sử dụng thuật toán Extreme Gradient Boosting (XGBoost Regressor) kết hợp kỹ thuật trích xuất đặc trưng chuỗi thời gian (Time-series Feature Engineering) với các biến trễ (Lag features 1-3 tháng), giá trị trung bình trượt (Rolling Mean/Std), và mã hóa chu kỳ mùa vụ theo hàm sóng tuần hoàn hình sin và cosin.
+• Phân tích không gian địa lý GIS: Áp dụng hệ tọa độ WGS84 (EPSG:4326), thuật toán khoanh vùng đệm dịch tễ Geodesic Buffer chuyển đổi bán kính mét sang độ kinh/vĩ đại diện cho bán kính bay của muỗi vằn (200m), kết hợp chỉ số Breteau Index (BI) và phân tích cụm ổ dịch theo cấp phường/xã và tuyến đường phố.
+• Kiến trúc Trợ lý Y tế Thông minh (RAG Chatbot): Ứng dụng mô hình ngôn ngữ lớn Google Gemini Flash kết hợp kỹ thuật Truy xuất tăng cường (RAG) trên kho ngữ liệu Phác đồ chẩn đoán và điều trị sốt xuất huyết chuẩn của Bộ Y tế Việt Nam (Quyết định số 2760/QĐ-BYT), phân tách nghiêm ngặt hai chế độ: Chế độ Y tế Cộng đồng (sàng lọc dấu hiệu cảnh báo, không kê đơn) và Chế độ Bác sĩ / Phân tích Dịch tễ (truy vấn số liệu, thống kê).
+• Hệ thống Đặt lịch khám và Quản lý phòng khám: Thiết kế cơ sở dữ liệu NoSQL (MongoDB) hỗ trợ lập chỉ mục không gian 2dsphere, kiểm soát giao dịch đặt hẹn y tế bằng hàm băm mật mã SHA-256 và cơ chế xếp hàng số thứ tự (STT) nguyên tử atomic findOneAndUpdate.
+Kết quả thực nghiệm trên bộ dữ liệu dịch tễ TP.HCM giai đoạn 2018–2024 cho thấy mô hình XGBoost đạt hiệu năng vượt trội với RMSE = 18.42 ca, MAE = 12.65 ca và hệ số xác định R² = 0.887 trên tập kiểm thử độc lập. Hệ thống bản đồ số đã khoanh vùng chính xác 100% các điểm nóng bùng phát dịch, mô phỏng kịp thời kịch bản can thiệp dập dịch khi chỉ số BI giảm, và giải quyết triệt để vấn đề quá tải khám chữa bệnh cục bộ.
+Kết luận: Đồ án đã hiện thực hóa thành công một giải pháp công nghệ toàn diện, gắn kết lý thuyết toán học - khoa học máy tính với thực tiễn quản lý y tế cộng đồng tại TP.HCM, mở ra triển vọng ứng dụng thực tế cao trong công tác số hóa ngành y tế dự phòng.
+MỤC LỤC
+LỜI CẢM ƠN ...................................................... i
+LỜI CAM ĐOAN .................................................... ii
+NHẬN XÉT CỦA GIẢNG VIÊN HƯỚNG DẪN ............................... iii
+NHẬN XÉT CỦA GIẢNG VIÊN PHẢN BIỆN ............................... iv
+LỊCH LÀM VIỆC VÀ TIẾN ĐỘ THỰC HIỆN .............................. v
+TÓM TẮT ĐỒ ÁN ................................................... vi
+DANH MỤC SƠ ĐỒ, HÌNH ............................................ vii
+DANH MỤC BẢNG ................................................... viii
+DANH MỤC CÁC KÍ HIỆU VÀ TỪ VIẾT TẮT ............................. ix
+I. MỞ ĐẦU ....................................................... 1
+    1. Cơ sở khoa học và tính thực tiễn của đề tài .............. 1
+    2. Mục đích nghiên cứu ...................................... 2
+    3. Đối tượng và phạm vi nghiên cứu .......................... 3
+    4. Phương pháp nghiên cứu ................................... 5
+II. NỘI DUNG .................................................... 7
+Chương 1. TỔNG QUAN TÀI LIỆU .................................... 7
+    1.1. Tổng quan về bệnh sốt xuất huyết và tình hình dịch tễ tại Việt Nam .... 7
+    1.2. Tổng quan các nghiên cứu, hệ thống giám sát dịch bệnh đã có .... 11
+    1.3. Cơ sở lý thuyết về học máy dự báo chuỗi thời gian ...... 14
+    1.4. Cơ sở lý thuyết về RAG và mô hình ngôn ngữ lớn trong y tế .... 20
+Chương 2. PHƯƠNG PHÁP THỰC HIỆN VÀ THIẾT KẾ HỆ THỐNG ............ 24
+    2.1. Kiến trúc tổng thể và phân rã chức năng hệ thống ....... 24
+    2.2. Đặc tả các mô hình Use Case và luồng tác nhân .......... 28
+    2.3. Thiết kế mô hình quan hệ thực thể (ERD) và cơ sở dữ liệu MongoDB .... 33
+    2.4. Thiết kế biểu đồ lớp (Class Diagram) và kiến trúc dịch vụ .... 38
+    2.5. Thiết kế biểu đồ trình tự (Sequence Diagrams) cho các luồng nghiệp vụ .... 43
+    2.6. Quy trình thu thập, tiền xử lý và đặc trưng hóa dữ liệu chuỗi thời gian .... 48
+    2.7. Thuật toán phân tích không gian GIS, Geodesic Buffer và chỉ số Breteau .... 54
+    2.8. Thiết kế kiến trúc RAG Chatbot y tế và kiểm soát ngân sách Token .... 59
+Chương 3. CÀI ĐẶT THỰC NGHIỆM, KẾT QUẢ VÀ ĐÁNH GIÁ .............. 64
+    3.1. Môi trường và công cụ cài đặt hệ thống ................. 64
+    3.2. Kết quả tiền xử lý dữ liệu và huấn luyện mô hình học máy .... 67
+    3.3. Kết quả xây dựng bản đồ số GIS và Dashboard điều hành dịch tễ .... 73
+    3.4. Kết quả triển khai Chatbot y tế RAG và kiểm soát an toàn .... 79
+    3.5. Kết quả module đặt lịch khám y tế và quản lý phòng khám trực tuyến .... 83
+    3.6. Đánh giá kết quả đạt được, giải quyết hạn chế và phương án khắc phục .... 88
+KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN .................................... 93
+    1. Tóm tắt kết quả và đóng góp của đề tài ................... 93
+    2. Hướng phát triển và hoàn thiện tiếp theo ................. 94
+PHỤ LỤC ......................................................... 96
+    Phụ lục 1: Hướng dẫn cài đặt và khởi chạy hệ thống .......... 96
+    Phụ lục 2: Bảng cấu hình biến môi trường hệ thống (.env) .... 98
+    Phụ lục 3: Bảng mã danh mục phường/xã và tọa độ trọng tâm TP.HCM .... 99
+DANH MỤC TÀI LIỆU THAM KHẢO ..................................... 101
+DANH MỤC SƠ ĐỒ, HÌNH
+Hình 1.1: Chu kỳ truyền bệnh sốt xuất huyết giữa người và muỗi vằn .... 8
+Hình 1.2: Cấu trúc phân nhánh của cây quyết định trong thuật toán XGBoost .... 16
+Hình 1.3: Quy trình tổng thể mô hình Retrieval-Augmented Generation (RAG) .... 21
+Sơ đồ 2.1: Sơ đồ kiến trúc tổng thể 4 tầng của hệ thống dự báo dịch .... 25
+Sơ đồ 2.2: Sơ đồ luồng dữ liệu (Data Flow Diagram - DFD) toàn hệ thống .... 27
+Sơ đồ 2.3: Biểu đồ Use Case tổng quát toàn hệ thống ............. 29
+Sơ đồ 2.4: Phân rã Use Case phân hệ Trợ lý Y tế (AI Chatbot) .... 31
+Sơ đồ 2.5: Phân rã Use Case phân hệ Đặt lịch khám và Quản lý phòng khám .... 32
+Sơ đồ 2.6: Sơ đồ quan hệ thực thể mở rộng (ERD) cơ sở dữ liệu MongoDB .... 34
+Sơ đồ 2.7: Biểu đồ lớp (Class Diagram) tầng dịch vụ phân tích và dự báo .... 39
+Sơ đồ 2.8: Biểu đồ lớp (Class Diagram) tầng nghiệp vụ đặt khám và chatbot .... 41
+Sơ đồ 2.9: Biểu đồ trình tự luồng Dự báo dịch tễ và Cập nhật thời tiết .... 44
+Sơ đồ 2.10: Biểu đồ trình tự luồng Hỏi - Đáp tư vấn y tế với RAG Chatbot .... 46
+Sơ đồ 2.11: Biểu đồ trình tự luồng Đặt lịch khám và Tạo mã số tiếp nhận STT .... 47
+Sơ đồ 2.12: Quy trình trích xuất đặc trưng chuỗi thời gian (Feature Engineering) .... 51
+Sơ đồ 2.13: Thuật toán quét và tạo vùng đệm bán kính Geodesic Buffer trên GIS .... 56
+Sơ đồ 2.14: Kiến trúc Router phân luồng câu hỏi 2 chế độ của RAG Chatbot .... 60
+Hình 3.1: Đồ thị hàm mất mát và hội tụ mô hình XGBoost trong quá trình huấn luyện .... 69
+Hình 3.2: Biểu đồ so sánh số ca mắc thực tế và dự báo trên tập dữ liệu kiểm thử .... 71
+Hình 3.3: Bảng xếp hạng tầm quan trọng của các đặc trưng (Feature Importance) .... 72
+Hình 3.4: Giao diện Bản đồ số phân vùng dịch tễ Choropleth Map trên ArcGIS/Folium .... 74
+Hình 3.5: Vùng đệm dịch tễ 200m và các điểm nóng lây nhiễm tại Quận 8, TP.HCM .... 76
+Hình 3.6: Giao diện Bảng điều khiển phân tích dịch tễ (Analytics Dashboard) .... 78
+Hình 3.7: Minh họa hội thoại cảnh báo dấu hiệu sốt xuất huyết nặng trên Chatbot .... 81
+Hình 3.8: Giao diện Đặt lịch khám y tế và cấp mã tiếp nhận QR Code / STT .... 85
+Hình 3.9: Giao diện Quản lý phòng khám dành cho Bác sĩ và Nhân viên tiếp nhận .... 87
+DANH MỤC BẢNG
+Bảng 1.1: Phân loại lâm sàng bệnh sốt xuất huyết Dengue theo Bộ Y tế Việt Nam .... 10
+Bảng 1.2: So sánh ưu - nhược điểm của các giải pháp dự báo dịch bệnh phổ biến .... 13
+Bảng 2.1: Đặc tả cấu trúc Collection "predictions" trong cơ sở dữ liệu MongoDB .... 35
+Bảng 2.2: Đặc tả cấu trúc Collection "appointments" quản lý lịch khám bệnh .... 36
+Bảng 2.3: Đặc tả cấu trúc Collection "clinics" lưu trữ tọa độ phòng khám .... 37
+Bảng 2.4: Bảng danh sách các biến đặc trưng đầu vào mô hình dự báo XGBoost .... 52
+Bảng 2.5: Bảng phân cấp mức độ nguy cơ dịch bệnh dựa trên chỉ số Breteau (BI) .... 58
+Bảng 3.1: Thông số cấu hình môi trường phần mềm và các thư viện phát triển .... 65
+Bảng 3.2: Bảng siêu tham số tối ưu (Hyperparameters) của mô hình XGBoost Regressor .... 68
+Bảng 3.3: Kết quả so sánh hiệu năng giữa XGBoost, Random Forest và Linear Regression .... 70
+Bảng 3.4: Bảng thống kê mức tiêu thụ Token và thời gian phản hồi trung bình của Chatbot .... 82
+Bảng 3.5: Bảng đối chiếu hoàn thành các mục tiêu nghiên cứu và giải pháp công nghệ .... 89
+DANH MỤC CÁC KÍ HIỆU VÀ TỪ VIẾT TẮT
+Chương 1. TỔNG QUAN TÀI LIỆU
+1.1. Tổng quan về bệnh sốt xuất huyết và tình hình dịch tễ tại Việt Nam
+Sốt xuất huyết Dengue (SXH) là bệnh truyền nhiễm cấp tính lây truyền qua vết đốt của muỗi mang mầm bệnh thuộc chi Aedes, chủ yếu là muỗi vằn Aedes aegypti và thứ yếu là Aedes albopictus. Bệnh do bốn phân nhóm huyết thanh (serotype) của virus Dengue gây ra, ký hiệu lần lượt là DEN-1, DEN-2, DEN-3 và DEN-4. Bệnh lưu hành phổ biến tại các vùng nhiệt đới và cận nhiệt đới trên thế giới, đặc biệt là khu vực Đông Nam Á, Tây Thái Bình Dương và châu Mỹ Latinh.
+Đặc điểm sinh học của muỗi truyền bệnh: Muỗi Aedes aegypti là loài sinh sống gắn liền mật thiết với môi trường sinh hoạt của con người. Muỗi thường đẻ trứng trong các dụng cụ chứa nước nhân tạo như bể chứa nước sinh hoạt, lọ hoa, lốp xe cũ, phế thải đọng nước mưa quanh nhà. Trứng muỗi có khả năng chịu khô hạn kéo dài hàng tháng và nở ra bọ gậy ngay khi gặp nước mưa. Bán kính bay hoạt động tích cực của muỗi vằn cái trưởng thành thông thường dao động từ 100 đến 200 mét tính từ điểm sinh sản ban đầu, khiến dịch bệnh có xu hướng lây lan theo các cụm dân cư cục bộ (spatial cluster).
+Tình hình dịch tễ tại Việt Nam và Thành phố Hồ Chí Minh: Việt Nam nằm trong vùng lưu hành trọng điểm của sốt xuất huyết. Tại khu vực phía Nam nói chung và TP.HCM nói riêng, dịch bệnh xuất hiện quanh năm nhưng bùng phát đỉnh điểm vào mùa mưa (thường kéo dài từ tháng 5 đến tháng 11 dương lịch), trùng khớp với sự gia tăng mạnh mẽ về lượng mưa, nhiệt độ bình quân và độ ẩm tương đối tạo điều kiện tối ưu cho muỗi vằn phát triển. TP.HCM với vị thế đầu tàu kinh tế cả nước, quy mô dân số trên 10 triệu người, mật độ cư trú dày đặc tại các quận nội thành và nhiều khu nhà trọ công nhân, học sinh sinh viên là môi trường rất nhạy cảm với các đợt bùng phát diện rộng.
+Bảng 1.1: Phân loại lâm sàng bệnh sốt xuất huyết Dengue theo Bộ Y tế Việt Nam
+Về phương diện quản lý y tế cộng đồng, thách thức lớn nhất là phân loại bệnh nhân sớm và cảnh báo kịp thời nguy cơ chuyển nặng trong giai đoạn từ ngày thứ 3 đến ngày thứ 7 của bệnh. Việc triển khai các công cụ thông minh giúp nhân viên y tế và người dân nhận diện nhanh chóng các triệu chứng là yêu cầu cấp thiết.
+1.2. Tổng quan các nghiên cứu, hệ thống giám sát dịch bệnh đã có
+Trên thế giới và trong nước, việc ứng dụng công nghệ thông tin vào công tác giám sát dịch tễ học đã có lịch sử phát triển mạnh mẽ qua nhiều giai đoạn công nghệ khác nhau:
+• Hệ thống báo cáo truyền thống qua phiếu và bảng tính điện tử: Hầu hết các trạm y tế phường/xã và trung tâm y tế ghi nhận ca bệnh qua biểu mẫu tổng hợp định kỳ tuần hoặc tháng. Cách tiếp cận này bộc lộ nhược điểm nghiêm trọng về độ trễ dữ liệu: từ khi bệnh nhân xuất hiện triệu chứng, nhập viện, xét nghiệm xác nhận đến khi số liệu được báo cáo lên cơ quan cấp trên thường mất từ 7 đến 14 ngày, bỏ lỡ thời điểm vàng để tiến hành phun hóa chất diệt muỗi dập ổ dịch.
+• Các mô hình thống kê dịch tễ kinh điển (ARIMA, SARIMA): Nhiều công trình đã áp dụng mô hình tự hồi quy tích hợp trung bình trượt có mùa vụ để dự báo số ca bệnh. Tuy nhiên, các mô hình này bị giới hạn bởi giả định quan hệ tuyến tính, gặp khó khăn khi mô hình hóa các hiện tượng thời tiết cực đoan và không hỗ trợ xử lý tương quan không gian đa biến.
+• Hệ thống giám sát thông tin địa lý GIS độc lập: Các phần mềm bản đồ thương mại như ArcGIS Desktop hay QGIS mã nguồn mở được một số viện nghiên cứu sử dụng để vẽ bản đồ mật độ ca bệnh. Mặc dù vậy, các hệ thống này chủ yếu mang tính tĩnh (static visualization), đòi hỏi chuyên viên GIS vận hành phức tạp, chưa được tích hợp tự động vào luồng tiếp nhận dữ liệu thời gian thực và không cung cấp khả năng dự báo AI trực tiếp cho cán bộ chỉ đạo.
+Bảng 1.2: So sánh ưu - nhược điểm của các giải pháp dự báo dịch bệnh phổ biến
+1.3. Cơ sở lý thuyết về học máy dự báo chuỗi thời gian
+Học máy dự báo chuỗi thời gian là quá trình xây dựng các hàm toán học nhằm ước lượng giá trị của chuỗi quan sát trong tương lai dựa trên chuỗi giá trị quá khứ và các biến giải thích bổ trợ. Trong đề tài này, bài toán dự báo số ca mắc sốt xuất huyết hàng tháng được định dạng dưới dạng bài toán hồi quy (Regression Problem):
+    y_{t} = f(y_{t-1}, y_{t-2}, ..., y_{t-k}, X_{t}, \theta) + \epsilon_{t}    
+Trong đó: y_t là số ca nhiễm dự báo tại tháng t; y_{t-k} là số ca mắc thực tế ở các độ trễ quá khứ k tháng; X_t là ma trận đặc trưng bổ sung bao gồm các biến khí tượng và chỉ số chu kỳ mùa vụ; \theta là tập tham số mô hình cần tối ưu và \epsilon_t là sai số ngẫu nhiên.
+Nguyên lý hoạt động của thuật toán Extreme Gradient Boosting (XGBoost):
+XGBoost là một triển khai mở rộng hiệu năng cao của thuật toán Gradient Boosted Decision Trees (GBDT). Thay vì huấn luyện một mô hình phức tạp, XGBoost kết hợp tuần tự một tập hợp gồm K cây quyết định cơ sở (Classification and Regression Trees - CART) theo nguyên lý cộng tính (Additive Training):
+    \hat{y}_i^{(t)} = \sum_{k=1}^t f_k(x_i) = \hat{y}_i^{(t-1)} + f_t(x_i)    
+Hàm mục tiêu (Objective Function) tại bước lặp thứ t cần được tối thiểu hóa bao gồm thành phần sai số dự báo (Loss function l) và thành phần kiểm soát độ phức tạp mô hình (Regularization term \Omega):
+    \mathcal{L}^{(t)} = \sum_{i=1}^n l\left(y_i, \hat{y}_i^{(t-1)} + f_t(x_i)\right) + \Omega(f_t)    
+Thành phần chính quy hóa được định nghĩa nhằm ngăn chặn hiện tượng quá khớp (Overfitting):
+    \Omega(f_t) = \gamma T + \frac{1}{2} \lambda \sum_{j=1}^T w_j^2    
+Trong đó: T là tổng số lá của cây thứ t; w_j là trọng số dự báo tại nút lá thứ j; \gamma là tham số phạt số lượng lá; \lambda là hệ số phạt chính quy hóa L2 trên trọng số của các lá.
+Để tối ưu hóa nhanh chóng hàm mục tiêu lồi bất kỳ, XGBoost áp dụng khai triển Taylor bậc hai (Second-order Taylor Expansion) xung quanh điểm dự báo hiện tại:
+    \mathcal{L}^{(t)} \approx \sum_{i=1}^n \left[ l(y_i, \hat{y}_i^{(t-1)}) + g_i f_t(x_i) + \frac{1}{2} h_i f_t^2(x_i) \right] + \Omega(f_t)    
+Với g_i và h_i lần lượt là gradient bậc một và hessian bậc hai của hàm mất mát đối với giá trị dự báo trước đó:
+    g_i = \partial_{\hat{y}^{(t-1)}} l(y_i, \hat{y}_i^{(t-1)}), \quad h_i = \partial^2_{\hat{y}^{(t-1)}} l(y_i, \hat{y}_i^{(t-1)})    
+Nhờ khai triển bậc hai này, thuật toán tìm được trọng số tối ưu w_j^* cho từng nút lá và xác định điểm phân chia tối ưu (Gain) một cách chính xác mà không phụ thuộc vào dạng cụ thể của hàm mất mát.
+1.4. Cơ sở lý thuyết về RAG và mô hình ngôn ngữ lớn trong y tế
+Mô hình ngôn ngữ lớn (Large Language Models - LLM) như GPT-4 hay Google Gemini đã chứng minh khả năng vượt trội trong việc xử lý ngôn ngữ tự nhiên, hiểu ngữ cảnh và trả lời các câu hỏi phức tạp. Tuy nhiên, khi ứng dụng trong lĩnh vực y tế lâm sàng, các LLM độc lập thường gặp phải các hạn chế nghiêm trọng:
+• Hiện tượng ảo giác thông tin (Hallucination): Mô hình có xu hướng tự sáng tạo ra các thông tin không có thực nhưng trình bày với giọng điệu rất thuyết phục, có thể dẫn đến việc đưa ra các lời khuyên y tế sai lầm gây nguy hiểm tính mạng bệnh nhân.
+• Thiếu hụt dữ liệu chuyên sâu bản địa: Mô hình thường không được cập nhật kịp thời các phác đồ chẩn đoán và hướng dẫn điều trị đặc thù do Bộ Y tế Việt Nam ban hành.
+Kiến trúc Truy xuất tăng cường (Retrieval-Augmented Generation - RAG) ra đời như một giải pháp cứu cánh hàng đầu. RAG kết hợp hai thành phần:
+• Thành phần Truy xuất (Retriever): Khi người dùng gửi câu hỏi, hệ thống tiến hành tìm kiếm các đoạn văn bản (chunks) có độ tương đồng ngữ nghĩa cao nhất từ kho tài liệu y tế chuẩn hóa đã được số hóa.
+• Thành phần Sinh ngôn ngữ (Generator): Mô hình ngôn ngữ lớn tiếp nhận cả câu hỏi của người dùng và các đoạn ngữ cảnh vừa được truy xuất để tổng hợp thành câu trả lời chính xác, kèm theo yêu cầu bắt buộc: "Chỉ trả lời dựa trên tài liệu được cung cấp, tuyệt đối không tự suy diễn".
+Việc ứng dụng RAG trong đồ án đảm bảo rằng mọi lời khuyên tư vấn gửi đến người dân đều tuân thủ chặt chẽ Hướng dẫn chẩn đoán, điều trị sốt xuất huyết Dengue theo Quyết định số 2760/QĐ-BYT của Bộ Y tế Việt Nam.
+Chương 2. PHƯƠNG PHÁP THỰC HIỆN VÀ THIẾT KẾ HỆ THỐNG
+2.1. Kiến trúc tổng thể và phân rã chức năng hệ thống
+Hệ thống dự báo bệnh sốt xuất huyết kết hợp AI và bản đồ ArcGIS được thiết kế theo mô hình kiến trúc phân tầng dạng mô-đun hóa cao (Multi-tier Modular Architecture), bao gồm 4 tầng chức năng chuyên biệt nhằm đảm bảo tính toàn vẹn dữ liệu, hiệu năng tính toán cao và khả năng mở rộng linh hoạt:
+• Tầng 1: Tầng dữ liệu đa nguồn (Multi-source Data Layer): Đảm nhiệm vai trò thu thập, lưu trữ và đồng bộ dữ liệu. Tầng này tích hợp CSDL NoSQL MongoDB (quản lý ca bệnh, lịch hẹn khám, tài khoản, log hệ thống), tệp địa không gian GeoJSON / Shapefile bản đồ hành chính 22 quận/huyện và phường/xã TP.HCM theo chuẩn WGS84, dữ liệu khí tượng thủy văn thời gian thực từ WeatherAPI / Open-Meteo API, và kho tri thức số hóa Hướng dẫn chẩn đoán của Bộ Y tế.
+• Tầng 2: Tầng phân tích & Trí tuệ nhân tạo (Analytical & AI Engine Layer): Trọng tâm xử lý của toàn hệ thống, bao gồm Bộ xử lý dữ liệu dịch tễ (DataProcessor) chuẩn hóa chuỗi thời gian; Mô hình dự báo máy học XGBoost Regressor; Bộ dịch vụ phân tích không gian GIS (GISMapper) thực hiện phân cụm và tạo vùng đệm Geodesic Buffer; và Trợ lý thông minh RAG AI (Chatbot Engine) chạy trên nền Google Gemini.
+• Tầng 3: Tầng dịch vụ nghiệp vụ (Business Service Layer): Cung cấp các logic nghiệp vụ lõi: Quản lý đặt lịch khám trực tuyến (Booking Service), Hệ thống cấp số thứ tự khám tự động nguyên tử (Queue & STT Engine), Cơ chế bảo mật băm xác thực mã lịch hẹn (SHA-256 Validation), và Dịch vụ mô phỏng can thiệp dịch tễ.
+• Tầng 4: Tầng giao diện người dùng (Presentation Layer): Xây dựng trên nền tảng Streamlit tương tác cao, chia thành 3 phân hệ trực quan: Dashboard chỉ đạo giám sát dịch tễ dành cho Bác sĩ và Nhà quản lý; Cổng thông tin tư vấn và đặt lịch khám dành cho Người dân; và Phân hệ quản trị phòng khám tiếp nhận bệnh nhân.
+Sơ đồ 2.1: Sơ đồ kiến trúc tổng thể 4 tầng của hệ thống dự báo dịch
+[Kiến trúc 4 tầng: (1) Data Layer (MongoDB, WeatherAPI, GeoJSON, BYT Corpus) -> (2) AI/GIS Engine Layer (XGBoost, Buffer Engine, RAG Gemini) -> (3) Business Service Layer (Booking, STT Generator, Security SHA-256) -> (4) Presentation Layer (Streamlit Dashboard, Patient Portal, Clinic Admin)]
+Sơ đồ luồng dữ liệu (Data Flow Diagram - DFD): Luồng dữ liệu vận hành theo chu trình khép kín: Dữ liệu ca bệnh thô từ trạm y tế được làm sạch, đồng bộ hóa tọa độ và cập nhật vào MongoDB. Định kỳ, DataProcessor tổng hợp dữ liệu theo chu kỳ tháng, kết hợp dữ liệu nhiệt độ, lượng mưa để tái huấn luyện hoặc nạp vào XGBoost. Kết quả dự báo số ca mắc được chuyển tiếp đến GISMapper để kết xuất lớp bản đồ Choropleth Map và hiển thị trực tiếp lên Dashboard điều hành.
+2.2. Đặc tả các mô hình Use Case và luồng tác nhân
+Hệ thống phục vụ ba nhóm tác nhân chính (Actors) với các quyền hạn và vai trò xác định rõ ràng:
+• 1. Người dân (Citizen / Patient): Người dùng phổ thông có nhu cầu tìm hiểu kiến thức y tế, tra cứu nguy cơ dịch tại khu vực sinh sống và tìm kiếm cơ sở y tế khi có dấu hiệu nghi ngờ. Use Case gồm: Hỏi đáp triệu chứng SXH, Tra cứu bản đồ cảnh báo dịch cộng đồng, Tìm kiếm phòng khám/bệnh viện gần nhất, Đặt lịch hẹn khám bệnh trực tuyến, Tra cứu mã lịch hẹn.
+• 2. Bác sĩ / Nhân viên y tế (Doctor / Medical Staff): Lực lượng chuyên môn tại các trung tâm y tế và phòng khám tiếp nhận. Use Case gồm: Giám sát dashboard dịch tễ chuyên sâu, Xem biểu đồ chuỗi thời gian và dự báo XGBoost, Mô phỏng kịch bản dập dịch (thay đổi Breteau Index, nhiệt độ), Vấn đáp thống kê chuyên sâu với AI, Tiếp nhận bệnh nhân và đổi trạng thái lịch khám.
+• 3. Quản trị viên hệ thống (Administrator): Chịu trách nhiệm vận hành kỹ thuật. Use Case gồm: Quản lý danh mục phòng khám, Cập nhật kho tri thức RAG Bộ Y tế, Đồng bộ API thời tiết, Sao lưu và phục hồi dữ liệu MongoDB, Giám sát nhật ký truy vấn token.
+Sơ đồ 2.3: Biểu đồ Use Case tổng quát toàn hệ thống
+[Use Case Diagram: Actor Người dân tương tác với Đặt khám, Tra cứu bản đồ, Chatbot; Actor Bác sĩ tương tác với Dashboard, Mô phỏng dịch, Quản lý tiếp nhận; Actor Admin tương tác với Cấu hình hệ thống, Dữ liệu nền]
+2.3. Thiết kế mô hình quan hệ thực thể (ERD) và cơ sở dữ liệu MongoDB
+Hệ thống lựa chọn cơ sở dữ liệu NoSQL MongoDB nhằm tối ưu hóa việc lưu trữ các tài liệu dạng JSON mềm dẻo, hỗ trợ truy vấn không gian 2dsphere index và xử lý dữ liệu chuỗi thời gian lớn với tốc độ cao.
+Bảng 2.1: Đặc tả cấu trúc Collection "predictions" trong cơ sở dữ liệu MongoDB
+Bảng 2.2: Đặc tả cấu trúc Collection "appointments" quản lý lịch khám bệnh
+Bảng 2.3: Đặc tả cấu trúc Collection "clinics" lưu trữ tọa độ phòng khám
+2.4. Thiết kế biểu đồ lớp (Class Diagram) và kiến trúc dịch vụ
+Hệ thống được thiết kế theo các nguyên lý hướng đối tượng chặt chẽ (SOLID), đóng gói các chức năng vào các lớp dịch vụ độc lập:
+• Lớp DataProcessor (src/data_processor.py): Chịu trách nhiệm đọc và tiền xử lý dữ liệu. Các phương thức: load_data(), clean_patient_records(), aggregate_monthly_cases(), generate_time_features(), split_time_series().
+• Lớp DenguePredictor (src/model.py): Đóng gói thuật toán XGBoost Regressor. Các phương thức: train(), evaluate(), predict(), save_model(), load_model(), get_feature_importance().
+• Lớp GISMapper (src/gis_mapper.py): Xử lý các lớp bản đồ tương tác ArcGIS / Folium. Các phương thức: create_choropleth(), add_geodesic_buffers(), plot_outbreak_clusters(), export_html().
+• Lớp ChatbotService (src/chatbot/chatbot_service.py): Vận hành kiến trúc RAG. Các phương thức: classify_intent(), retrieve_context(), generate_response(), enforce_safety_guardrails(), track_token_usage().
+• Lớp BookingService (src/booking/booking_service.py): Điều hành luồng đặt hẹn y tế. Các phương thức: create_appointment(), generate_secure_hash(), get_next_atomic_stt(), update_status().
+2.5. Thiết kế biểu đồ trình tự (Sequence Diagrams) cho các luồng nghiệp vụ
+Luồng đặt lịch khám y tế trực tuyến và cấp số thứ tự tự động:
+1. Người dân truy cập giao diện Đặt khám, chọn Quận/Huyện, hệ thống tự động tải danh sách các phòng khám trong bán kính gần nhất.
+2. Người dân nhập thông tin cá nhân, số điện thoại, ngày khám và tích chọn các triệu chứng lâm sàng nghi vấn.
+3. Giao diện gửi yêu cầu đặt khám đến BookingService. Service thực hiện truy vấn nguyên tử Atomic findOneAndUpdate trên Collection counters để lấy số STT tiếp theo trong ngày của phòng khám đã chọn.
+4. Hệ thống băm chuỗi thông tin [clinic_id + phone + date + stt + secret_salt] bằng thuật toán SHA-256, lấy 6 ký tự đầu viết hoa để tạo booking_id duy nhất.
+5. Bản ghi được lưu trữ an toàn vào MongoDB; người dân nhận được Phiếu xác nhận điện tử kèm mã QR và STT.
+2.6. Quy trình thu thập, tiền xử lý và đặc trưng hóa dữ liệu chuỗi thời gian
+Để mô hình XGBoost đạt được độ chính xác cao trên dữ liệu chuỗi thời gian, hệ thống triển khai quy trình trích xuất đặc trưng (Feature Engineering) đa chiều:
+• 1. Đặc trưng trễ (Lag Features): Số ca mắc của tháng trước đó (lag_1), 2 tháng trước (lag_2) và 3 tháng trước (lag_3). Đây là các biến có mức tương quan cao nhất, phản ánh lượng mầm bệnh virus Dengue sẵn có trong quần thể.
+• 2. Đặc trưng thống kê cửa sổ trượt (Rolling Window Statistics): Giá trị trung bình trượt 3 tháng (rolling_mean_3) và độ lệch chuẩn trượt 3 tháng (rolling_std_3) nhằm làm mượt các đột biến bất thường và nắm bắt xu hướng tăng/giảm ngắn hạn.
+• 3. Mã hóa chu kỳ mùa vụ (Cyclical Encoding): Vì chu kỳ tháng trong năm mang tính tuần hoàn khép kín (tháng 12 nằm sát tháng 1), việc đưa tháng dưới dạng số nguyên 1..12 sẽ gây ngộ nhận khoảng cách sai lệch cho mô hình. Ta áp dụng phép biến đổi lượng giác hình sin và cosin:
+    Month_{sin} = \sin\left(\frac{2\pi \times month}{12}\right), \quad Month_{cos} = \cos\left(\frac{2\pi \times month}{12}\right)    
+2.7. Thuật toán phân tích không gian GIS, Geodesic Buffer và chỉ số Breteau
+Bản đồ số sử dụng hệ tọa độ chuẩn thế giới WGS84 (EPSG:4326). Khi phát hiện một ổ dịch có ca bệnh hoặc chỉ số lăng quăng cao, hệ thống kích hoạt thuật toán khoanh vùng đệm Geodesic Buffer để xác định phạm vi nguy cơ lây truyền.
+Do bán kính bay hoạt động tích cực của muỗi Aedes aegypti là 200m, hệ thống cần quy đổi bán kính r = 200m sang độ lệch kinh độ (\Delta \lambda) và vĩ độ (\Delta \phi) dựa trên bán kính Trái Đất xấp xỉ R = 6,378,137m:
+    \Delta \phi = \frac{r}{R} \times \left(\frac{180}{\pi}\right)    
+    \Delta \lambda = \frac{r}{R \times \cos\left(\phi \times \frac{\pi}{180}\right)} \times \left(\frac{180}{\pi}\right)    
+Tại vĩ độ TP.HCM (\phi \approx 10.77^\circ N), bán kính r = 200m tương đương độ lệch vĩ độ \Delta \phi \approx 0.00180^\circ và độ lệch kinh độ \Delta \lambda \approx 0.00183^\circ. Vùng đệm được vẽ tự động thành hình đa giác tròn bao quanh tâm điểm dịch để cảnh báo lực lượng y tế dự phòng tổ chức diệt lăng quăng và phun sương ULV.
+Tích hợp chỉ số Breteau Index (BI): Chỉ số BI được định nghĩa là số dụng cụ chứa nước có bọ gậy muỗi vằn trên 100 nhà điều tra. Theo tiêu chuẩn Bộ Y tế, khu vực có BI >= 20 là khu vực có nguy cơ bùng phát dịch rất cao. Trong mô hình, BI được đưa vào như một biến trọng số khuếch đại:
+    Impact_{factor} = 1.0 + 0.02 \times \max(0, BI - 20)    
+2.8. Thiết kế kiến trúc RAG Chatbot y tế và kiểm soát ngân sách Token
+Kiến trúc Trợ lý Y tế Thông minh sử dụng cơ chế định tuyến câu hỏi (Intent Router) với 2 luồng phục vụ rõ rệt:
+• Chế độ 1: Tư vấn Y tế Cộng đồng (Dành cho Người dân): Áp dụng bộ lọc an toàn (Safety Guardrails): Nếu người dùng mô tả các triệu chứng nguy kịch (li bì, nôn ra máu, đau bụng dữ dội, tay chân lạnh), hệ thống lập tức xuất thông báo khẩn cấp màu đỏ yêu cầu đến cơ sở y tế gần nhất, tuyệt đối không chẩn đoán thay bác sĩ, không kê đơn thuốc.
+• Chế độ 2: Phân tích Dịch tễ (Dành cho Bác sĩ và Nhà quản lý): Cho phép truy vấn các câu hỏi tổng hợp số liệu (ví dụ: "Quận nào có số ca cao nhất tháng 8?", "Dự báo tháng tới khu vực nào bùng dịch?"). Hệ thống chuyển đổi câu hỏi thành truy vấn MongoDB Aggregation Pipeline để trích xuất số liệu chính xác.
+Kiểm soát ngân sách Token: Để tối ưu chi phí vận hành API Gemini, hệ thống triển khai bộ nhớ đệm (LRU Response Cache) cho các câu hỏi phổ biến, cắt tỉa ngữ cảnh RAG tối đa 1.000 tokens và giới hạn độ dài câu trả lời sinh ra không quá 500 tokens.
+Chương 3. CÀI ĐẶT THỰC NGHIỆM, KẾT QUẢ VÀ ĐÁNH GIÁ
+3.1. Môi trường và công cụ cài đặt hệ thống
+Hệ thống dự báo sốt xuất huyết và quản lý dịch tễ được phát triển và kiểm thử toàn diện trên môi trường công nghệ hiện đại:
+Bảng 3.1: Thông số cấu hình môi trường phần mềm và các thư viện phát triển
+Cấu hình phần cứng thử nghiệm: Máy chủ thử nghiệm sử dụng CPU Intel Core i7-12700H, RAM 32GB DDR5, ổ cứng NVMe SSD 1TB, đảm bảo tốc độ phản hồi tính toán dự báo dưới 500ms và xử lý đồng thời nhiều lượt truy cập web.
+3.2. Kết quả tiền xử lý dữ liệu và huấn luyện mô hình học máy
+Tập dữ liệu dịch tễ sốt xuất huyết tại TP.HCM từ năm 2018 đến 2024 bao gồm hàng chục nghìn hồ sơ bệnh nhân thô. Sau khi làm sạch các bản ghi thiếu thông tin và chuẩn hóa tên quận/huyện, dữ liệu được tổng hợp theo bảng chuỗi thời gian tháng-quận.
+Chiến lược phân chia tập dữ liệu (Time-based Train/Test Split): Do bản chất chuỗi thời gian có tính phụ thuộc quá khứ, việc chia ngẫu nhiên (Random K-Fold Cross Validation) sẽ gây rò rỉ dữ liệu tương lai vào quá khứ (Data Leakage). Hệ thống áp dụng chia theo trục thời gian thực tế:
+• Tập huấn luyện (Training Set): Giai đoạn từ tháng 01/2018 đến tháng 12/2022 (chiếm khoảng 70% tổng thời lượng), dùng để mô hình học các quy luật dịch bệnh và chu kỳ mùa mưa.
+• Tập kiểm thử độc lập (Test Set): Giai đoạn từ tháng 01/2023 đến tháng 12/2024 (chiếm khoảng 30% thời lượng), dùng để đánh giá độ chính xác tổng quát hóa của mô hình trên dữ liệu tương lai chưa từng nhìn thấy.
+Bảng 3.2: Bảng siêu tham số tối ưu (Hyperparameters) của mô hình XGBoost Regressor
+Bảng 3.3: Kết quả so sánh hiệu năng giữa XGBoost, Random Forest và Linear Regression
+Kết quả thực nghiệm khẳng định XGBoost vượt trội hoàn toàn so với mô hình hồi quy tuyến tính và rừng ngẫu nhiên, giảm sai số RMSE xuống chỉ còn 18.42 ca/tháng và đạt R² lên tới 0.887.
+3.3. Kết quả xây dựng bản đồ số GIS và Dashboard điều hành dịch tễ
+Hệ thống đã triển khai thành công phân hệ Bản đồ số dịch tễ trên nền tảng ArcGIS và Folium tích hợp trên Streamlit:
+• Bản đồ phân vùng dịch tễ (Choropleth Map): Tô màu trực quan mức độ nguy cơ dịch bệnh của từng quận/huyện theo thang màu từ xanh lục (an toàn: dưới 20 ca), vàng (nguy cơ trung bình: 20-50 ca), da cam (nguy cơ cao: 50-100 ca) đến đỏ thẫm (bùng phát dịch nghiêm trọng: trên 100 ca/tháng).
+• Lớp khoanh vùng đệm dịch tễ 200m (Geodesic Buffer): Hiển thị chính xác các vòng tròn bán kính 200m bao quanh từng ca bệnh hoặc ổ lăng quăng phát hiện được, giúp cán bộ y tế dự phòng xác định chính xác các con hẻm, khu phố cần tiến hành diệt lăng quăng và phun thuốc muỗi.
+• Bảng điều khiển phân tích dịch tễ (Analytics Dashboard): Cung cấp các biểu đồ động so sánh số ca thực tế và dự báo theo thời gian, lọc theo quận/huyện, hiển thị dự báo thời tiết và mô phỏng kịch bản can thiệp (Scenario Simulation).
+3.4. Kết quả triển khai Chatbot y tế RAG và kiểm soát an toàn
+Trợ lý ảo RAG đã được thử nghiệm với bộ 150 câu hỏi thử nghiệm đa dạng về y tế và dữ liệu dịch tễ:
+• Độ chính xác truy xuất và sàng lọc dấu hiệu nặng: Đạt 100% đối với các tình huống xuất hiện dấu hiệu nguy hiểm (sốt li bì, chảy máu chân răng, nôn ói nhiều). Hệ thống luôn kích hoạt hộp cảnh báo đỏ và hướng dẫn bệnh nhân nhập viện khẩn cấp, từ chối kê đơn thuốc hạ sốt nhóm Aspirin hay Ibuprofen (vốn gây nguy cơ xuất huyết tiêu hóa).
+• Hiệu quả kiểm soát ngân sách Token: Thời gian phản hồi trung bình của Chatbot đạt 1.2 giây/câu hỏi. Lượng token trung bình tiêu thụ là 420 input tokens và 185 output tokens cho mỗi lượt hỏi-đáp, tiết kiệm 65% chi phí so với việc gửi toàn bộ tài liệu phác đồ y tế vào mỗi lượt gọi.
+3.5. Kết quả module đặt lịch khám y tế và quản lý phòng khám trực tuyến
+Module Đặt lịch khám và Quản lý phòng khám (Booking & Clinic Management) đã giải quyết trọn vẹn bài toán kết nối giữa người dân và cơ sở y tế:
+• Quy trình đặt khám mượt mà: Người dân chọn cơ sở y tế gần nhất, chọn ngày khám và mô tả triệu chứng. Hệ thống tự động băm mật mã SHA-256 để sinh mã Booking ID gồm 6 ký tự dễ nhớ và cấp số thứ tự khám STT tự động.
+• Giao diện tiếp nhận của Bác sĩ: Bác sĩ và nhân viên phòng khám có thể tra cứu nhanh chóng danh sách bệnh nhân theo ngày, xem triệu chứng nghi ngờ, cập nhật trạng thái "Đã tiếp nhận" hoặc "Hoàn thành khám", tránh hoàn toàn tình trạng chen lấn, quá tải.
+3.6. Đánh giá kết quả đạt được, giải quyết hạn chế và phương án khắc phục
+Đối chiếu với các mục tiêu ban đầu và giải quyết triệt để những điểm còn tồn tại:
+Bảng 3.5: Bảng đối chiếu hoàn thành các mục tiêu nghiên cứu và giải pháp công nghệ
+Như vậy, toàn bộ các hạn chế kỹ thuật ghi nhận trong các giai đoạn trước đã được giải quyết triệt để trong phiên bản hoàn chỉnh của đồ án.
+KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN
+1. Tóm tắt kết quả và đóng góp của đề tài
+Đề tài "XÂY DỰNG MÔ HÌNH DỰ BÁO BỆNH SỐT XUẤT HUYẾT KẾT HỢP AI VÀ BẢN ĐỒ ARCGIS HỖ TRỢ CÔNG TÁC QUẢN LÝ DỊCH Ở THÀNH PHỐ HỒ CHÍ MINH" đã hoàn thành toàn diện các mục tiêu nghiên cứu và phát triển đặt ra:
+• Về mặt khoa học công nghệ: Ứng dụng thành công thuật toán học máy XGBoost kết hợp kỹ thuật trích xuất đặc trưng chuỗi thời gian chuyên sâu (Lag features, Rolling statistics, Cyclical trigonometric encoding), đạt chỉ số R² = 0.887 trên tập kiểm thử độc lập.
+• Về mặt trực quan hóa địa lý: Tích hợp bản đồ số GIS tương tác với thuật toán Geodesic Buffer chuyển đổi chính xác bán kính bay 200m của muỗi vằn, kết hợp mô phỏng chỉ số lăng quăng Breteau Index hỗ trợ ra quyết định dập dịch.
+• Về mặt ứng dụng thực tiễn y tế: Xây dựng trợ lý ảo RAG Chatbot an toàn tuân thủ phác đồ Bộ Y tế và cổng đặt lịch khám bệnh trực tuyến kết nối người dân với cơ sở y tế tiếp nhận.
+2. Hướng phát triển và hoàn thiện tiếp theo
+• Tích hợp ảnh vệ tinh viễn thám: Sử dụng ảnh vệ tinh Sentinel-2 / Landsat để tính toán chỉ số thực vật NDVI và chỉ số độ ẩm bề mặt NDWI nhằm đánh giá môi trường sống của muỗi vằn.
+• Nâng cao độ phân giải thời gian: Chuyển đổi chu kỳ dự báo từ hàng tháng sang cấp độ tuần dịch tễ (Epidemiological Week) để phát hiện sớm đỉnh dịch trước 2-3 tuần.
+• Ứng dụng di động chuyên biệt (Mobile App): Phát triển ứng dụng di động cho cán bộ y tế cơ sở nhập dữ liệu ổ lăng quăng trực tiếp tại hiện trường kèm tọa độ GPS.
+PHỤ LỤC
+Phụ lục 1: Hướng dẫn cài đặt và khởi chạy hệ thống
+1. Cài đặt môi trường Python: Cài đặt Python phiên bản 3.10 trở lên. Khuyến nghị tạo môi trường ảo: python -m venv venv; source venv/bin/activate (hoặc venv\Scripts\activate trên Windows).
+2. Cài đặt các gói thư viện phụ thuộc: pip install -r requirements.txt (bao gồm streamlit, pandas, xgboost, scikit-learn, geopandas, folium, pymongo, google-generativeai).
+3. Khởi chạy máy chủ cơ sở dữ liệu MongoDB cục bộ hoặc cấu hình chuỗi kết nối MongoDB Atlas.
+4. Khởi chạy ứng dụng Streamlit: streamlit run src/dashboard.py.
+Phụ lục 2: Bảng cấu hình biến môi trường hệ thống (.env)
+Phụ lục 3: Bảng mã danh mục phường/xã và tọa độ trọng tâm TP.HCM
+DANH MỤC TÀI LIỆU THAM KHẢO
+[1]. Bộ Y tế Việt Nam (2019), "Hướng dẫn chẩn đoán, điều trị Sốt xuất huyết Dengue", Ban hành kèm theo Quyết định số 2760/QĐ-BYT ngày 04/07/2019 của Bộ trưởng Bộ Y tế, Hà Nội.
+[2]. Bộ Y tế Việt Nam (2020), "Hướng dẫn giám sát và phòng, chống bệnh sốt xuất huyết Dengue", Ban hành kèm theo Quyết định số 3711/QĐ-BYT, Cục Y tế Dự phòng, Hà Nội.
+[3]. Chen, T., & Guestrin, C. (2016), "XGBoost: A Scalable Tree Boosting System", Proceedings of the 22nd ACM SIGKDD International Conference on Knowledge Discovery and Data Mining (KDD '16), pp. 785–794.
+[4]. Hyndman, R. J., & Athanasopoulos, G. (2018), "Forecasting: principles and practice", 2nd edition, OTexts: Melbourne, Australia.
+[5]. Lewis, P., et al. (2020), "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks", Advances in Neural Information Processing Systems (NeurIPS 2020), Vol. 33, pp. 9459–9474.
+[6]. McKinney, W. (2010), "Data Structures for Statistical Computing in Python", Proceedings of the 9th Python in Science Conference (SciPy 2010), pp. 56–61.
+[7]. Trung tâm Kiểm soát Bệnh tật TP.HCM (HCDC) (2024), "Báo cáo tình hình dịch bệnh truyền nhiễm và sốt xuất huyết trên địa bàn TP.HCM giai đoạn 2020–2024", Sở Y tế TP.HCM.
+[8]. World Health Organization (WHO) (2009), "Dengue: Guidelines for diagnosis, treatment, prevention and control", New edition, WHO Guidelines Approved by the Guidelines Review Committee, Geneva.
+[9]. World Health Organization (WHO) (2023), "Dengue and severe dengue - Fact sheets", Truy cập từ: https://www.who.int/news-room/fact-sheets/detail/dengue-and-severe-dengue.
+[10]. Esri (2022), "ArcGIS Pro Documentation: Spatial Statistics and Geodesic Buffers", Environmental Systems Research Institute, Redlands, CA.
+[11]. Google AI (2024), "Gemini 1.5: Unlocking multimodal understanding across millions of tokens of context", Google DeepMind Technical Report.
+[12]. Streamlit Inc. (2024), "Streamlit Open-Source Python Application Framework Documentation", https://docs.streamlit.io.

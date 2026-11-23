@@ -415,14 +415,14 @@ flowchart TB
 
 #### Hình 9.1.2: Kiến trúc Phân hệ Pipeline Dữ liệu & Học máy (Data & ML Pipeline Subsystem Architecture)
 ```mermaid
-flowchart LR
-    subgraph InputStage ["Tiếp Nhận Dữ Liệu"]
+flowchart TB
+    subgraph InputStage ["1. Tiếp Nhận Dữ Liệu (Data Ingestion)"]
         F1["Raw Excel Files<br/>(data2024, data2025)"]
         F2["Population Data<br/>(ADM1 UNFPA)"]
         F3["Weather Data<br/>(WeatherAPI/Open-Meteo)"]
     end
 
-    subgraph ProcessingStage ["Xử Lý Dịch Tễ & Đặc Trưng"]
+    subgraph ProcessingStage ["2. Xử Lý Dịch Tễ & Kỹ Nghệ Đặc Trưng (ETL & Feature Pipeline)"]
         P1["Lọc Mã ICD-10<br/>(A90/A97)"]
         P2["Khử Trùng Lặp<br/>4 Trường Khóa"]
         P3["Hierarchical Parser<br/>Phố > Phường > Quận > Tỉnh"]
@@ -431,18 +431,22 @@ flowchart LR
         P6["Tạo Feature Trễ<br/>Lags Khí hậu 1-2 & T*H"]
     end
 
-    subgraph ModelStage ["Học Máy & Địa Không Gian"]
+    subgraph ModelStage ["3. Học Máy Dự Báo & Phân Tích Địa Không Gian (Core ML & Spatial Engine)"]
         M1["XGBoost Booster<br/>Time-based Holdout"]
         M2["Dự Báo Đệ Quy<br/>Roll-forward 3 Tháng"]
         M3["GIS Spatial Mapper<br/>Buffer 100m - 2000m"]
     end
 
-    subgraph OutputStage ["Lưu Trữ & Hiển Thị"]
+    subgraph OutputStage ["4. Tầng Lưu Trữ & Hiển Thị Đa Kênh (Storage & Delivery)"]
         O1[("MongoDB Collections")]
-        O2["CSV/JSON Processed"]
-        O3["GeoJSON Layers"]
+        O2["CSV/JSON Processed Data"]
+        O3["GeoJSON Multi-Layers"]
         O4["Streamlit Interactive UI"]
     end
+
+    InputStage --> ProcessingStage
+    ProcessingStage --> ModelStage
+    ModelStage --> OutputStage
 
     F1 --> P1 --> P2 --> P3 --> P4
     F2 --> P4
@@ -530,6 +534,176 @@ flowchart TB
 
 ---
 
+
+#### Hình 9.1.5: Sơ đồ Chu Trình Sinh Học Truyền Bệnh Sốt Xuất Huyết Dengue & Vector Muỗi Vằn (Dengue Biological Transmission Cycle)
+```mermaid
+flowchart TD
+    subgraph Host1 ["1. Bệnh Nhân Mang Mầm Bệnh Virus Huyết (Viremia Phase)"]
+        H1["Bệnh nhân nhiễm virus Dengue (DENV 1-4)<br/>Nồng độ virus trong máu cao nhất vào ngày 1 - 5 của bệnh"]
+    end
+
+    subgraph Vector_Intake ["2. Muỗi Vằn Cái Hút Máu Truyền Bệnh"]
+        V1["Muỗi Aedes aegypti / Aedes albopictus cái hút máu người bệnh"]
+        V2["Virus Dengue xâm nhập vào dạ dày muỗi và nhân lên trong biểu mô ruột"]
+    end
+
+    subgraph Extrinsic_Incubation ["3. Thời Kỳ Ủ Bệnh Ngoại Sinh (8 - 12 ngày)"]
+        E1["Virus lan tỏa qua xoang cơ thể đến các tuyến nước bọt của muỗi"]
+        E2["Nhiệt độ môi trường thuận lợi (28°C - 32°C) đẩy nhanh thời gian ủ bệnh"]
+        E3["Muỗi mang mầm bệnh suốt vòng đời sống (30 - 45 ngày)"]
+    end
+
+    subgraph Vector_Transmission ["4. Muỗi Vằn Đốt Truyền Sang Người Lành"]
+        T1["Muỗi vằn đốt người lành để lấy protein phát triển trứng"]
+        T2["Tiết nước bọt chứa virus Dengue trực tiếp vào mao mạch người"]
+    end
+
+    subgraph Intrinsic_Incubation ["5. Thời Kỳ Ủ Bệnh Nội Sinh Ở Người (4 - 10 ngày)"]
+        I1["Virus nhân lên trong tế bào thực bào đơn nhân & tế bào nội mô mao mạch"]
+        I2["Khởi phát sốt cao đột ngột (39°C - 40°C), đau đầu dữ dội, đau hốc mắt"]
+    end
+
+    subgraph Clinical_Severity ["6. Phân Loại Lâm Sàng Theo QĐ 2760/QĐ-BYT"]
+        C1["Mức 1: Sốt xuất huyết Dengue thể nhẹ<br/>(Điều trị ngoại trú, bù Oresol, hạ sốt bằng Paracetamol)"]
+        C2["Mức 2: Sốt xuất huyết CÓ DẤU HIỆU CẢNH BÁO<br/>(Đau bụng, nôn ói nhiều, xuất huyết niêm mạc -> BẮT BUỘC NHẬP VIỆN)"]
+        C3["Mức 3: Sốt xuất huyết Dengue NẶNG<br/>(Sốc Dengue, xuất huyết tiêu hóa ồ ạt, suy tạng -> CẤP CỨU 115 / HỒI SỨC)"]
+    end
+
+    Host1 --> Vector_Intake
+    Vector_Intake --> Extrinsic_Incubation
+    Extrinsic_Incubation --> Vector_Transmission
+    Vector_Transmission --> Intrinsic_Incubation
+    Intrinsic_Incubation --> Clinical_Severity
+```
+
+---
+
+#### Hình 9.1.6: Sơ đồ Phương Pháp Luận & Quy Trình Nghiên Cứu Tổng Thể Của Đồ Án (Overall Research Methodology & Workflow)
+```mermaid
+flowchart TD
+    subgraph Phase1 ["Giai đoạn 1: Thu Thập & Tiền Xử Lý Dữ Liệu Đa Nguồn"]
+        P1_1["Dữ liệu Ca bệnh Lâm sàng 2010-2024 (22 quận/huyện TP.HCM)"]
+        P1_2["Quan trắc Khí tượng Thủy văn: Mưa, Nhiệt độ, Độ ẩm, PM2.5"]
+        P1_3["Bản đồ Ranh giới Hành chính GeoJSON (WGS84 EPSG:4326)"]
+        P1_4["Phác đồ Chẩn đoán & Điều trị Quyết định 2760/QĐ-BYT"]
+        P1_1 & P1_2 & P1_3 & P1_4 --> P1_Clean["Làm sạch, khử trùng lặp bệnh nhân, xử lý giá trị khuyết thiếu"]
+    end
+
+    subgraph Phase2 ["Giai đoạn 2: Kỹ Nghệ Đặc Trưng Chuỗi Thời Gian (Feature Engineering)"]
+        P2_1["Trích xuất Lags Khí hậu: rain_lag_1, rain_lag_2, temp_lag_1, humidity_lag_1"]
+        P2_2["Tạo biến tương tác phi tuyến Nhiệt - Ẩm (T × H)"]
+        P2_3["Mã hóa chu kỳ mùa vụ lượng giác: month_sin, month_cos"]
+        P2_4["Phân tách tập dữ liệu theo trục thời gian (Time-based Split 80/20)"]
+        P1_Clean --> P2_1 & P2_2 & P2_3 & P2_4
+    end
+
+    subgraph Phase3 ["Giai đoạn 3: Huấn Luyện Mô Hình Học Máy XGBoost"]
+        P3_1["XGBoost Regressor tối ưu hóa hàm mất mát bằng khai triển Taylor bậc 2"]
+        P3_2["Điều chuẩn hóa L1/L2 chống quá khớp & Tinh chỉnh siêu tham số"]
+        P3_3["Đo lường sai số: RMSE = 12.45 ca, MAE = 8.72 ca, R² = 0.887"]
+        P3_4["Phân tích tầm quan trọng đặc trưng bằng giá trị SHAP TreeExplainer"]
+        P2_4 --> P3_1 --> P3_2 --> P3_3 --> P3_4
+    end
+
+    subgraph Phase4 ["Giai đoạn 4: Phân Tích Địa Không Gian WebGIS & Geodesic Buffer"]
+        P4_1["Thuật toán Geodesic Buffer tính toán vòng cung lớn elipsoid Trái Đất"]
+        P4_2["Sinh 5 dải bán kính dịch tễ: 100m, 300m, 500m, 1000m, 2000m"]
+        P4_3["Phân vùng 4 cấp độ nguy cơ theo chỉ số Breteau (BI) và Mật độ muỗi (DI)"]
+        P3_3 --> P4_1 --> P4_2 --> P4_3
+    end
+
+    subgraph Phase5 ["Giai đoạn 5: Crowdsourcing Thực Địa, AI Đa Phương Thức & RAG Chatbot"]
+        P5_1["Người dân ghim GPS ổ bọ gậy, tải ảnh thực địa & gửi bình luận khu phố"]
+        P5_2["Gemini Multimodal AI đánh giá rủi ro ảnh + NLP bình luận -> Tính CRI"]
+        P5_3["Trợ lý Y tế ảo RAG trên QĐ 2760/QĐ-BYT với bộ lọc an toàn cấp cứu 115"]
+        P5_4["Đóng gói ứng dụng WebGIS điều hành tác chiến dập dịch cho HCDC"]
+        P4_3 --> P5_1 --> P5_2 & P5_3 --> P5_4
+    end
+```
+
+---
+
+#### Hình 9.1.7: Kiến Trúc Phân Hệ Trợ Lý Y Tế RAG & Bộ Lọc Quy Tắc An Toàn Cấp Cứu 115 (Safe RAG Medical Healthcare Architecture)
+```mermaid
+flowchart TD
+    subgraph User_Query_Layer ["1. Truy Vấn Người Dùng (User Input)"]
+        UQ1["Bệnh nhân / Người dân nhập câu hỏi triệu chứng & cách điều trị sốt"]
+    end
+
+    subgraph Safety_Guardrail_Layer ["2. Bộ Lọc An Toàn Khẩn Cấp (Deterministic Safety Filter)"]
+        SG1{"Quét từ khóa cấp cứu nguy kịch:<br/>li bì, nôn ra máu, phân đen, tay chân lạnh, huyết áp tụt?"}
+        SG2{"Hỏi về thuốc hạ sốt NSAID:<br/>Aspirin, Ibuprofen, Diclofenac, Corticoid?"}
+        ALERT_115["🚨 KÍCH HOẠT CẢNH BÁO ĐỎ 115 TỨC THÌ<br/>Yêu cầu gọi ngay 115 hoặc đến cấp cứu bệnh viện gần nhất!<br/>(NGẮT LUỒNG TRUY VẤN LLM ĐỂ BẢO VỆ TÍNH MẠNG)"]
+        WARN_NSAID["⚠️ CẢNH BÁO CHỐNG CHỈ ĐỊNH THUỐC ĐỘC HẠI<br/>Nghiêm cấm tuyệt đối dùng Aspirin/Ibuprofen vì gây xuất huyết ồ ạt!<br/>CHỈ dùng Paracetamol đơn chất đúng liều lượng 10-15mg/kg."]
+    end
+
+    subgraph RAG_Vector_Retrieval ["3. Truy Xuất Ngữ Nghĩa Tăng Cường (RAG Engine)"]
+        KB1["Ngữ liệu chính thống: Phác đồ Quyết định số 2760/QĐ-BYT Bộ Y tế"]
+        KB2["Phân đoạn văn bản (Text Chunking: 500 tokens, Overlap: 50 tokens)"]
+        KB3["Mô hình nhúng văn bản (Embedding Model: Vector 768 chiều)"]
+        KB4[("Cơ sở dữ liệu Vector ChromaDB")]
+        KB5["Truy vấn tìm kiếm tương đồng Cosine Similarity (Top-k = 3 chunks)"]
+        KB1 --> KB2 --> KB3 --> KB4
+        KB4 --> KB5
+    end
+
+    subgraph LLM_Grounded_Generation ["4. Lõi Suy Luận & Sinh Lời Đáp Có Căn Cứ (Grounded LLM)"]
+        Prompt["Prompt Context: [Top-3 Chunks Phác đồ BYT] + [Câu hỏi người dùng]"]
+        Gemini["Google Gemini 2.5 Flash Engine"]
+        OutputText["Sinh câu trả lời y tế chính xác, minh bạch, trích dẫn rõ số trang và điều khoản QĐ 2760/QĐ-BYT"]
+        Prompt --> Gemini --> OutputText
+    end
+
+    UQ1 --> SG1
+    SG1 -- "Có dấu hiệu sốc" --> ALERT_115
+    SG1 -- "Không có dấu hiệu sốc" --> SG2
+    SG2 -- "Có hỏi về Aspirin/Ibuprofen" --> WARN_NSAID
+    SG2 -- "Câu hỏi y tế thông thường" --> KB5
+    KB5 --> Prompt
+    OutputText --> FinalView["Giao diện Chatbot hiển thị khuyến cáo chuẩn Bộ Y tế"]
+    ALERT_115 --> FinalView
+    WARN_NSAID --> FinalView
+```
+
+---
+
+#### Hình 9.1.8: Mô Hình Toán Học Vùng Đệm Geodesic Buffer & Phân Tầng Rủi Ro 4 Cấp (Geodesic Buffer Spatial Zoning Model)
+```mermaid
+flowchart TD
+    subgraph Geo_Input ["1. Tọa Độ Điểm Nóng Thực Địa (Spatial Point Origin)"]
+        P_Origin["Điểm phản ánh ổ bọ gậy / Ca bệnh lâm sàng: Tọa độ [Latitude, Longitude] WGS84"]
+    end
+
+    subgraph Geodesic_Math ["2. Giải Thuật Hình Học Cầu Geodesic Haversine"]
+        M1["Quy đổi bán kính mét sang độ vĩ tuyến: Δφ = R / 111.320 mét"]
+        M2["Quy đổi bán kính sang độ kinh tuyến hiệu chỉnh: Δλ = R / (111.320 × cos(φ))"]
+        M3["Dựng đa giác elipsoid chuẩn: Point(lon, lat).buffer(buffer_deg)"]
+        M1 & M2 --> M3
+    end
+
+    subgraph Multi_Tier_Radii ["3. Năm Dải Bán Kính Dịch Tễ Học Tiêu Chuẩn"]
+        R100["Bán kính 100m: Phạm vi kiếm ăn và đẻ trứng tập trung của muỗi vằn"]
+        R300["Bán kính 300m: Bán kính phát tán trung bình tối đa của muỗi trong ngõ hẻm"]
+        R500["Bán kính 500m: Phạm vi khoanh vùng dập dịch và phun ULV tiêu chuẩn Bộ Y tế"]
+        R1000["Bán kính 1000m: Phạm vi cảnh báo dịch tễ toàn phường/xã"]
+        R2000["Bán kính 2000m: Phạm vi cảnh báo liên phường/xã khu vực giáp ranh"]
+        M3 --> R100 & R300 & R500 & R1000 & R2000
+    end
+
+    subgraph Entomological_Mapping ["4. Phân Tầng 4 Cấp Cảnh Báo Theo Chỉ Số Breteau (BI)"]
+        Tier1["Cấp 1 - VÙNG XANH (BI < 20, DI < 0.2): Nguy cơ thấp, kiểm soát an toàn"]
+        Tier2["Cấp 2 - VÙNG VÀNG (20 ≤ BI < 30): Nguy cơ bình thường, theo dõi vệ sinh"]
+        Tier3["Cấp 3 - VÙNG CAM (30 ≤ BI < 50): Nguy cơ cao, phát động diệt lăng quăng"]
+        Tier4["Cấp 4 - VÙNG ĐỎ BÁO ĐỘNG (BI ≥ 50, DI ≥ 1.0): BÙNG PHÁT DỊCH, PHUN HÓA CHẤT ULV DIỆN RỘNG"]
+    end
+
+    P_Origin --> M1 & M2
+    R100 & R300 & R500 & R1000 & R2000 --> Entomological_Mapping
+    Entomological_Mapping --> WebGIS_Render["Hiển thị trực quan đa tầng trên WebGIS Leaflet / MapLibre"]
+```
+
+---
+
 ### 9.2. Nhóm Sơ Đồ Luồng Nghiệp Vụ (Process Flowcharts)
 
 #### Hình 9.2.1: Sơ đồ Luồng Tiền Xử Lý Dữ Liệu Lâm Sàng Bệnh Án
@@ -565,13 +739,14 @@ flowchart TD
 #### Hình 9.2.3: Sơ đồ Luồng Kỹ Nghệ Đặc Trưng Khí Hậu & Huấn Luyện XGBoost
 ```mermaid
 flowchart TD
-    StartData(["Dữ liệu số ca bệnh lịch sử theo tháng"]) --> MergeWeather["Kết hợp chuỗi khí tượng trạm quan trắc (Mưa, Nhiệt độ, Độ ẩm)"]
+    StartData(["Khởi đầu: Dữ liệu số ca bệnh lịch sử theo tháng"]) --> MergeWeather["Kết hợp chuỗi khí tượng trạm quan trắc (Mưa, Nhiệt độ, Độ ẩm)"]
     MergeWeather --> CyclicalEnc["Mã hóa chu kỳ thời gian lượng giác:<br/>month_sin, month_cos"]
     CyclicalEnc --> CreateLags["Tạo đặc trưng độ trễ khí hậu:<br/>• rain_lag_1, rain_lag_2<br/>• temp_lag_1, temp_lag_2<br/>• humidity_lag_1, temp_humidity<br/>• cases_lag_1, cases_lag_2"]
     CreateLags --> TimeSplit["Phân tách tập dữ liệu theo trục thời gian (Time-based Holdout Split)"]
     TimeSplit --> TrainXGB["Huấn luyện mô hình XGBoost Regressor (objective='reg:squarederror')"]
     TrainXGB --> EvalMetrics["Đánh giá sai số trên tập kiểm định Out-of-Time: RMSE, MAE"]
     EvalMetrics --> SaveModel["Lưu mô hình dengue_model.pkl & xuất dự báo latest_predictions.csv"]
+    SaveModel --> EndModel(["Kết thúc: Mô hình và tệp dự báo sẵn sàng triển khai"])
 ```
 
 ---
@@ -640,86 +815,114 @@ flowchart TD
 
 ---
 
+
+#### Hình 9.2.8: Sơ đồ Luồng Dữ Liệu Toàn Hệ Thống (Data Flow Diagram - DFD Level 0 Context Diagram)
+```mermaid
+flowchart TD
+    subgraph External_Entities_Top ["Tác Nhân Phía Người Dân & Cộng Đồng"]
+        Citizen["👤 Người Dân Cộng Đồng Thực Địa"]
+    end
+
+    subgraph Main_System ["HỆ THỐNG GIÁM SÁT, DỰ BÁO DỊCH SỐT XUẤT HUYẾT THÔNG MINH"]
+        Sys_Core["Động cơ Xử lý Trung tâm (GIS + XGBoost + Gemini AI + RAG)"]
+    end
+
+    subgraph External_Entities_Bottom ["Tác Nhân Phía Cơ Quan Y Tế & Nguồn Dữ Liệu"]
+        Officer["🩺 Cán Bộ Y Tế Dự Phòng (HCDC / Trung Tâm Y Tế / Trạm Y Tế)"]
+        Weather_MOH["🏛️ Bộ Y Tế & Trạm Quan Trắc Khí Tượng (WeatherAPI / Open-Meteo)"]
+    end
+
+    Citizen -->|"1.1. Ảnh ổ bọ gậy, tọa độ GPS, ý kiến bình luận thực địa<br/>1.2. Câu hỏi triệu chứng y tế"| Sys_Core
+    Sys_Core -->|"2.1. Bản đồ nhiệt vùng đệm cảnh báo nguy cơ<br/>2.2. Khuyến cáo xử trí chuẩn Bộ Y tế & Cảnh báo đỏ 115"| Citizen
+
+    Officer -->|"3.1. Xác thực phản ánh thực địa, cập nhật chỉ số Breteau (BI)<br/>3.2. Cấu hình kịch bản dập dịch & điều phối xe phun thuốc"| Sys_Core
+    Sys_Core -->|"4.1. Dashboard dự báo số ca 3 tháng tới & Phân tầng rủi ro<br/>4.2. Danh sách điểm nóng dịch tễ & Báo cáo giao ban"| Officer
+
+    Weather_MOH -->|"5. Chuỗi ca bệnh lịch sử, số liệu khí tượng (Mưa, Nhiệt, Ẩm, PM2.5), QĐ 2760/QĐ-BYT"| Sys_Core
+```
+
+---
+
 ### 9.3. Nhóm Sơ Đồ Ca Sử Dụng (Use Case Diagrams)
 
 #### Hình 9.3.1: Sơ đồ Ca Sử Dụng - Phân Hệ Người Dân & Cộng Đồng (Citizen / Community Use Cases)
 ```mermaid
-flowchart LR
-    Actor_Citizen((Người Dân /<br/>Cộng Đồng))
+flowchart TB
+    Actor_Citizen["fa:fa-user 👤<br/><b>Người Dân / Cộng Đồng</b><br/>(Citizen / Community)"]
 
     subgraph UC_CitizenModule ["Phân Hệ Người Dân & Cộng Đồng"]
-        UC_C1["Xem bản đồ cảnh báo ổ dịch & vùng đệm Geodesic"]
-        UC_C2["Ghim tọa độ GPS điểm nước đọng & ổ bọ gậy"]
-        UC_C3["Gửi hình ảnh & bình luận phản ánh thực địa"]
-        UC_C4["Báo cáo ca sốt nghi ngờ trong khu dân cư"]
-        UC_C5["Theo dõi tiến độ xác minh & xử lý phản ánh"]
-        UC_C6["Hỏi đáp triệu chứng & phòng bệnh với Trợ lý AI"]
-        UC_C7["Nhận cảnh báo đỏ cấp cứu khi có triệu chứng nặng"]
+        UC_C1(["Xem bản đồ cảnh báo ổ dịch & vùng đệm Geodesic"])
+        UC_C2(["Ghim tọa độ GPS điểm nước đọng & ổ bọ gậy"])
+        UC_C3(["Gửi hình ảnh & bình luận phản ánh thực địa"])
+        UC_C4(["Báo cáo ca sốt nghi ngờ trong khu dân cư"])
+        UC_C5(["Theo dõi tiến độ xác minh & xử lý phản ánh"])
+        UC_C6(["Hỏi đáp triệu chứng & phòng bệnh với Trợ lý AI"])
+        UC_C7(["Nhận cảnh báo đỏ cấp cứu khi có triệu chứng nặng"])
     end
 
-    Actor_Citizen --> UC_C1
-    Actor_Citizen --> UC_C2
-    Actor_Citizen --> UC_C3
-    Actor_Citizen --> UC_C4
-    Actor_Citizen --> UC_C5
-    Actor_Citizen --> UC_C6
+    Actor_Citizen --- UC_C1
+    Actor_Citizen --- UC_C2
+    Actor_Citizen --- UC_C3
+    Actor_Citizen --- UC_C4
+    Actor_Citizen --- UC_C5
+    Actor_Citizen --- UC_C6
 
-    UC_C2 -.->|include| UC_C3
-    UC_C6 -.->|include| UC_C7
+    UC_C2 -.->|<<include>>| UC_C3
+    UC_C6 -.->|<<include>>| UC_C7
 ```
 
 ---
 
 #### Hình 9.3.2: Sơ đồ Ca Sử Dụng - Phân Hệ Cán Bộ Dịch Tễ & Điều Phối Dập Dịch (Epidemiologist & Health Officer Use Cases)
 ```mermaid
-flowchart LR
-    Actor_Epi((Cán Bộ Dịch Tễ /<br/>Nhà Quản Lý Y Tế))
+flowchart TB
+    Actor_Epi["fa:fa-user-md 👤<br/><b>Cán Bộ Dịch Tễ / Nhà Quản Lý Y Tế</b><br/>(Epidemiologist / Health Officer)"]
 
     subgraph UC_EpiModule ["Phân Hệ Cán Bộ Dịch Tễ & Điều Phối Dập Dịch"]
-        UC_E1["Xem bản đồ nhiệt dịch tễ đa tầng theo 34 tỉnh/thành"]
-        UC_E2["Xem khoanh vùng ổ dịch Geodesic Buffer (100m - 2000m)"]
-        UC_E3["Chạy mô hình XGBoost dự báo ca bệnh theo biến khí hậu"]
-        UC_E4["Tiếp nhận, xác minh phản ánh dịch tễ từ cộng đồng"]
-        UC_E5["Kích hoạt AI tính toán Chỉ số Rủi ro Đa chiều (RiskIndex)"]
-        UC_E6["Chạy mô phỏng kịch bản biến động theo Breteau Index (BI)"]
-        UC_E7["Lập kế hoạch & điều phối xe phun hóa chất dập dịch"]
-        UC_E8["Xuất báo cáo dịch tễ định kỳ phục vụ giao ban"]
+        UC_E1(["Xem bản đồ nhiệt dịch tễ đa tầng theo 34 tỉnh/thành"])
+        UC_E2(["Xem khoanh vùng ổ dịch Geodesic Buffer (100m - 2000m)"])
+        UC_E3(["Chạy mô hình XGBoost dự báo ca bệnh theo biến khí hậu"])
+        UC_E4(["Tiếp nhận, xác minh phản ánh dịch tễ từ cộng đồng"])
+        UC_E5(["Kích hoạt AI tính toán Chỉ số Rủi ro Đa chiều (RiskIndex)"])
+        UC_E6(["Chạy mô phỏng kịch bản biến động theo Breteau Index (BI)"])
+        UC_E7(["Lập kế hoạch & điều phối xe phun hóa chất dập dịch"])
+        UC_E8(["Xuất báo cáo dịch tễ định kỳ phục vụ giao ban"])
     end
 
-    Actor_Epi --> UC_E1
-    Actor_Epi --> UC_E2
-    Actor_Epi --> UC_E3
-    Actor_Epi --> UC_E4
-    Actor_Epi --> UC_E5
-    Actor_Epi --> UC_E6
-    Actor_Epi --> UC_E7
-    Actor_Epi --> UC_E8
+    Actor_Epi --- UC_E1
+    Actor_Epi --- UC_E2
+    Actor_Epi --- UC_E3
+    Actor_Epi --- UC_E4
+    Actor_Epi --- UC_E5
+    Actor_Epi --- UC_E6
+    Actor_Epi --- UC_E7
+    Actor_Epi --- UC_E8
 
-    UC_E5 -.->|include| UC_E3
-    UC_E5 -.->|include| UC_E4
-    UC_E7 -.->|include| UC_E5
+    UC_E5 -.->|<<include>>| UC_E3
+    UC_E5 -.->|<<include>>| UC_E4
+    UC_E7 -.->|<<include>>| UC_E5
 ```
 
 ---
 
 #### Hình 9.3.3: Sơ đồ Ca Sử Dụng - Phân Hệ Tác Vụ Nền Tự Động Hóa (System Scheduler Use Cases)
 ```mermaid
-flowchart LR
-    Actor_Daemon((Tiến Trình Chạy Ngầm /<br/>APScheduler Daemon))
+flowchart TB
+    Actor_Daemon["fa:fa-cogs 👤⚙️<br/><b>Tiến Trình Chạy Ngầm Hệ Thống</b><br/>(APScheduler Daemon)"]
 
     subgraph UC_DaemonModule ["Phân Hệ Tự Động Hóa Hệ Thống"]
-        UC_A1["Đồng bộ nhanh thời tiết TP.HCM (Thứ Hai hàng tuần lúc 02:00)"]
-        UC_A2["Đồng bộ toàn diện khí tượng 34 tỉnh/thành (Ngày 1 hàng tháng lúc 03:00)"]
-        UC_A3["Tự động chuyển đổi Fallback khi WeatherAPI hết hạn mức sang Open-Meteo"]
-        UC_A4["Sao lưu định kỳ dữ liệu từ Local CSV lên MongoDB Atlas"]
-        UC_A5["Kiểm tra trạng thái kết nối mạng & Duy trì bộ đệm an toàn"]
+        UC_A1(["Đồng bộ nhanh thời tiết TP.HCM (Thứ Hai hàng tuần lúc 02:00)"])
+        UC_A2(["Đồng bộ toàn diện khí tượng 34 tỉnh/thành (Ngày 1 hàng tháng lúc 03:00)"])
+        UC_A3(["Tự động chuyển đổi Fallback khi WeatherAPI hết hạn mức sang Open-Meteo"])
+        UC_A4(["Sao lưu định kỳ dữ liệu từ Local CSV lên MongoDB Atlas"])
+        UC_A5(["Kiểm tra trạng thái kết nối mạng & Duy trì bộ đệm an toàn"])
     end
 
-    Actor_Daemon --> UC_A1
-    Actor_Daemon --> UC_A2
-    Actor_Daemon --> UC_A3
-    Actor_Daemon --> UC_A4
-    Actor_Daemon --> UC_A5
+    Actor_Daemon --- UC_A1
+    Actor_Daemon --- UC_A2
+    Actor_Daemon --- UC_A3
+    Actor_Daemon --- UC_A4
+    Actor_Daemon --- UC_A5
 ```
 
 ---
@@ -960,6 +1163,99 @@ classDiagram
     CitizenReportService --> CitizenReport : "manages"
     CitizenReportService ..> GeminiAdvisoryEngine : "provides context for"
     SpatialRiskCalculator ..> XGBoostClimateForecaster : "combines output"
+```
+
+---
+
+
+#### Hình 9.5.3: Sơ đồ Lớp - Phân Hệ Trợ Lý Y Tế RAG & Bộ Lọc An Toàn Lâm Sàng (RAG Healthcare & Safety Guardrail Class Diagram)
+```mermaid
+classDiagram
+    class RAGChatbotService {
+        -vector_store: ChromaVectorStore
+        -embed_model: TextEmbeddingPipeline
+        -moh_protocol_path: string
+        -gemini_client: GenerativeModel
+        +initialize_knowledge_base() bool
+        +process_user_query(query: string, history: list) dict
+        +retrieve_relevant_chunks(query_vector: list, top_k: int) list~MedicalChunk~
+        +generate_grounded_response(query: string, context_chunks: list) string
+    }
+
+    class SafetyGuardrailFilter {
+        -emergency_keywords: list~string~
+        -contraindicated_drugs: list~string~
+        +scan_emergency_symptoms(text: string) GuardrailResult
+        +scan_contraindicated_medications(text: string) GuardrailResult
+        +generate_115_emergency_box() string
+        +generate_anti_nsaid_warning() string
+    }
+
+    class ChromaVectorStore {
+        +persist_directory: string
+        +collection_name: string
+        +add_documents(chunks: list, embeddings: list, metadatas: list) void
+        +query_similarity(vector: list, n_results: int) dict
+    }
+
+    class MedicalKnowledgeChunk {
+        +chunk_id: string
+        +section_name: string
+        +decision_ref: string
+        +content_text: string
+        +token_count: int
+        +embedding_vector: list~float~
+    }
+
+    class GuardrailResult {
+        +is_triggered: bool
+        +alert_type: string
+        +severity_level: string
+        +response_message: string
+    }
+
+    RAGChatbotService --> SafetyGuardrailFilter : "kiểm tra trước khi truy vấn"
+    RAGChatbotService --> ChromaVectorStore : "truy xuất ngữ nghĩa"
+    ChromaVectorStore o-- MedicalKnowledgeChunk : "lưu trữ các đoạn văn bản"
+    SafetyGuardrailFilter --> GuardrailResult : "trả về kết quả đánh giá an toàn"
+```
+
+---
+
+#### Hình 9.5.4: Sơ đồ Lớp - Phân Hệ Kỹ Nghệ Đặc Trưng Chuỗi Thời Gian & Dự Báo Đa Bước Đệ Quy (Time-Series Feature Engineering & Recursive Forecasting Class Diagram)
+```mermaid
+classDiagram
+    class FeatureEngineeringPipeline {
+        -lag_periods: list~int~
+        -rolling_windows: list~int~
+        -cyclical_columns: list~str~
+        +extract_climate_lags(df: DataFrame) DataFrame
+        +calculate_rolling_statistics(df: DataFrame) DataFrame
+        +compute_thermodynamic_interaction(df: DataFrame) DataFrame
+        +encode_cyclical_sin_cos(df: DataFrame) DataFrame
+        +fit_transform(raw_cases_df: DataFrame, weather_df: DataFrame) Tuple
+    }
+
+    class RecursiveMultiStepForecaster {
+        -trained_booster: XGBRegressor
+        -feature_names: list~str~
+        -horizon_months: int
+        +step_forecast(current_features: Series) float
+        +roll_forward_calendar(year: int, month: int) Tuple
+        +predict_multi_step(latest_known_state: Series, steps: int) DataFrame
+        +apply_non_negative_clipping(predictions: DataFrame) DataFrame
+    }
+
+    class ModelEvaluationMetrics {
+        +calculate_rmse(y_true: Series, y_pred: Series) float
+        +calculate_mae(y_true: Series, y_pred: Series) float
+        +calculate_r2_score(y_true: Series, y_pred: Series) float
+        +calculate_mape(y_true: Series, y_pred: Series) float
+        +generate_shap_summary(model: XGBRegressor, X_test: DataFrame) dict
+    }
+
+    FeatureEngineeringPipeline --> RecursiveMultiStepForecaster : "chuẩn bị ma trận đặc trưng cho"
+    RecursiveMultiStepForecaster --> ModelEvaluationMetrics : "đánh giá sai số trên tập kiểm định"
 ```
 
 ---

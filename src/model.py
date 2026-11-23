@@ -1,8 +1,13 @@
-import pandas as pd
-import numpy as np
-import xgboost as xgb
-import joblib
+import json
 import logging
+import unicodedata
+from datetime import datetime
+from pathlib import Path
+
+import joblib
+import numpy as np
+import pandas as pd
+import xgboost as xgb
 
 def mean_squared_error(y_true, y_pred):
     y_true = np.asarray(y_true)
@@ -37,6 +42,110 @@ FEATURES_WEATHER_EXTENDED = [
 
 # Legacy alias — used by older code that references FEATURES directly
 FEATURES = FEATURES_BASE
+
+
+def _strip_vn(text: str) -> str:
+    s = str(text or "").replace('đ', 'd').replace('Đ', 'D')
+    return ''.join(
+        c for c in unicodedata.normalize('NFD', s)
+        if unicodedata.category(c) != 'Mn'
+    ).lower().strip()
+
+
+def _save_metrics_summary(section_key: str, metrics: dict, summary_path: Path) -> None:
+    """Lưu hoặc cập nhật báo cáo chỉ số thực nghiệm XGBoost ra file JSON."""
+    if not metrics:
+        return
+    try:
+        summary_path.parent.mkdir(parents=True, exist_ok=True)
+        existing = {}
+        if summary_path.exists():
+            try:
+                loaded = json.loads(summary_path.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    existing = loaded
+            except Exception:
+                existing = {}
+        existing[section_key] = metrics
+        existing["updated_at"] = datetime.now().isoformat()
+        summary_path.write_text(
+            json.dumps(existing, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        logger.info(f"Metrics summary updated at {summary_path} [{section_key}]")
+    except Exception as exc:
+        logger.warning(f"Could not save metrics summary to {summary_path}: {exc}")
+
+
+def _compute_province_climatology(data: pd.DataFrame) -> dict:
+    """
+    Tính trung bình khí hậu theo (tỉnh, tháng thời tiết) từ các cột lag_1 trong dữ liệu huấn luyện.
+    Lưu ý: lag_1 tại tháng m phản ánh thời tiết của tháng prev_m = 12 if m == 1 else m - 1.
+    """
+    if data.empty or 'province' not in data.columns or 'month' not in data.columns:
+        return {}
+    w_cols = [c for c in FEATURES_WEATHER if c in data.columns]
+    if not w_cols:
+        return {}
+
+    df_tmp = data[['province', 'month'] + w_cols].copy()
+    df_tmp['prov_str'] = df_tmp['province'].astype(str)
+    df_tmp['weather_month'] = df_tmp['month'].astype(int).apply(lambda m: 12 if m == 1 else m - 1)
+    has_any = (df_tmp[w_cols] != 0).any(axis=1)
+    df_valid = df_tmp[has_any]
+    if df_valid.empty:
+        return {}
+
+    clim = {}
+    grouped = df_valid.groupby(['prov_str', 'weather_month'], as_index=False)[w_cols].mean()
+    for _, row in grouped.iterrows():
+        key = (str(row['prov_str']), int(row['weather_month']))
+        clim[key] = {c: float(row[c]) for c in w_cols if pd.notna(row[c])}
+    return clim
+
+
+def _build_weather_lookup(weather_df: pd.DataFrame) -> dict:
+    """Chuẩn bị bảng tra cứu thời tiết theo (prov_key, year, month) và trung bình tháng lịch sử."""
+    empty_res = {'exact': {}, 'monthly': {}, 'overall': {}}
+    if weather_df is None or weather_df.empty:
+        return empty_res
+
+    w = weather_df.copy()
+    if 'province' not in w.columns or 'year' not in w.columns or 'month' not in w.columns:
+        return empty_res
+
+    w['_prov_key'] = w['province'].apply(_strip_vn)
+    w['year'] = pd.to_numeric(w['year'], errors='coerce')
+    w['month'] = pd.to_numeric(w['month'], errors='coerce')
+    w = w.dropna(subset=['year', 'month']).copy()
+    w['year'] = w['year'].astype(int)
+    w['month'] = w['month'].astype(int)
+
+    val_cols = [c for c in ('precipitation_sum', 'temp_mean', 'humidity_mean', 'pm25_mean') if c in w.columns]
+    if not val_cols:
+        return empty_res
+
+    w = w.sort_values(['_prov_key', 'year', 'month']).drop_duplicates(
+        subset=['_prov_key', 'year', 'month'], keep='last'
+    )
+
+    exact = {}
+    for _, row in w.iterrows():
+        key = (row['_prov_key'], int(row['year']), int(row['month']))
+        exact[key] = {c: float(row[c]) for c in val_cols if pd.notna(row[c])}
+
+    monthly = {}
+    m_grp = w.groupby(['_prov_key', 'month'], as_index=False)[val_cols].mean()
+    for _, row in m_grp.iterrows():
+        key = (row['_prov_key'], int(row['month']))
+        monthly[key] = {c: float(row[c]) for c in val_cols if pd.notna(row[c])}
+
+    overall = {}
+    o_grp = w.groupby(['_prov_key'], as_index=False)[val_cols].mean()
+    for _, row in o_grp.iterrows():
+        overall[row['_prov_key']] = {c: float(row[c]) for c in val_cols if pd.notna(row[c])}
+
+    return {'exact': exact, 'monthly': monthly, 'overall': overall}
 
 
 def _get_active_features(df: pd.DataFrame) -> list:
@@ -151,43 +260,86 @@ def train_model(historical_data, model_path=None, test_months=3):
 
     metrics = {}
     if dtest is not None:
-        preds = model.predict(dtest)
+        preds = np.clip(model.predict(dtest), a_min=0, a_max=None)
         rmse = float(np.sqrt(mean_squared_error(y_test, preds)))
         mae = float(mean_absolute_error(y_test, preds))
-        metrics = {'rmse': rmse, 'mae': mae}
-        logger.info(f"Model Evaluation (time-based holdout) - RMSE: {rmse:.2f}, MAE: {mae:.2f}")
 
-    # Save model bundled with province categories, active features, and metrics
+        baseline_rmse = rmse
+        baseline_mae = mae
+        rmse_improvement_pct = 0.0
+        if len(active_features) > len(FEATURES_BASE) and len(X_train) > 0:
+            dtrain_base = xgb.DMatrix(train_data[FEATURES_BASE], label=y_train, enable_categorical=True)
+            dtest_base = xgb.DMatrix(test_data[FEATURES_BASE], label=y_test, enable_categorical=True)
+            base_model = xgb.train(params, dtrain_base, num_boost_round=200)
+            base_preds = np.clip(base_model.predict(dtest_base), a_min=0, a_max=None)
+            baseline_rmse = float(np.sqrt(mean_squared_error(y_test, base_preds)))
+            baseline_mae = float(mean_absolute_error(y_test, base_preds))
+            if baseline_rmse > 0:
+                rmse_improvement_pct = round((baseline_rmse - rmse) / baseline_rmse * 100.0, 2)
+
+        feature_importance = {
+            k: round(float(v), 4)
+            for k, v in model.get_score(importance_type='gain').items()
+        }
+        metrics = {
+            'rmse': round(rmse, 4),
+            'mae': round(mae, 4),
+            'baseline_rmse': round(baseline_rmse, 4),
+            'baseline_mae': round(baseline_mae, 4),
+            'rmse_improvement_pct': rmse_improvement_pct,
+            'n_train': int(len(X_train)),
+            'n_test': int(len(X_test)),
+            'n_features': int(len(active_features)),
+            'active_features': list(active_features),
+            'feature_importance_gain': feature_importance,
+        }
+        logger.info(
+            f"Model Evaluation (time-based holdout) - RMSE: {rmse:.2f} (Baseline: {baseline_rmse:.2f}, "
+            f"Δ={rmse_improvement_pct:+.2f}%), MAE: {mae:.2f}"
+        )
+
+    climatology = _compute_province_climatology(data)
+
+    # Save model bundled with province categories, active features, metrics, and climatology
+    model_path = Path(model_path)
     model_path.parent.mkdir(parents=True, exist_ok=True)
     bundle = {
         'model': model,
         'province_categories': province_categories,
         'active_features': active_features,    # store which features were used
-        'metrics': metrics
+        'metrics': metrics,
+        'climatology': climatology,
     }
     joblib.dump(bundle, model_path)
     logger.info(f"Model saved to {model_path}")
+    if metrics:
+        _save_metrics_summary("province_model", metrics, model_path.parent / "xgboost_metrics_summary.json")
 
     return bundle
 
 
 
-def predict_future(model_bundle, recent_history, n_months=3):
+def predict_future(model_bundle, recent_history, n_months=3, weather_df=None):
     """
     Predict future cases per province for the next `n_months` (default 3 months).
 
     IMPORTANT: `recent_history` must contain at least the last 3 months of
     data per province so that cases_lag_1/cases_lag_2 are computed from real history.
 
-    If the model was trained with weather features, recent_history should
-    include rain_lag_1, temp_lag_1, humidity_lag_1 columns.
+    If `weather_df` is provided (or climatology was stored in `model_bundle`),
+    weather lag features are rolled forward per forecast month using observed
+    weather for (prev_year, prev_month) or historical monthly climatological mean.
     """
     model = model_bundle['model']
     province_categories = model_bundle['province_categories']
     # Use the feature set the model was actually trained with
     active_features = model_bundle.get('active_features', FEATURES_BASE)
+    bundle_climatology = model_bundle.get('climatology', {})
+    weather_lookup = _build_weather_lookup(weather_df)
 
     prepared = prepare_features(recent_history, province_categories=province_categories)
+    if not bundle_climatology:
+        bundle_climatology = _compute_province_climatology(prepared)
 
     # Keep only the latest month per province as baseline
     latest_idx = prepared.groupby('province', observed=True)['date'].idxmax()
@@ -195,6 +347,18 @@ def predict_future(model_bundle, recent_history, n_months=3):
 
     all_steps = []
     current_state = baseline.copy()
+
+    lag1_pairs = (
+        ('rain_lag_1', 'precipitation_sum'),
+        ('temp_lag_1', 'temp_mean'),
+        ('humidity_lag_1', 'humidity_mean'),
+        ('pm25_lag_1', 'pm25_mean'),
+    )
+    lag2_pairs = (
+        ('rain_lag_2', 'rain_lag_1'),
+        ('temp_lag_2', 'temp_lag_1'),
+        ('humidity_lag_2', 'humidity_lag_1'),
+    )
 
     for step in range(1, n_months + 1):
         pred_data = current_state.copy()
@@ -223,10 +387,44 @@ def predict_future(model_bundle, recent_history, n_months=3):
             pred_data['cases_lag_2'] = current_state['cases_lag_1'].values
             pred_data['cases_lag_1'] = current_state['predicted_cases'].values
 
-        # Weather lags for forecast months
-        for w_col in FEATURES_WEATHER:
-            if w_col in baseline.columns:
-                pred_data[w_col] = baseline[w_col].values
+        # Shift lag_1 -> lag_2 if extended lag_2 features exist
+        src_df_for_lag2 = baseline if step == 1 else current_state
+        for lag2_col, lag1_col in lag2_pairs:
+            if lag2_col in pred_data.columns and lag1_col in src_df_for_lag2.columns:
+                pred_data[lag2_col] = src_df_for_lag2[lag1_col].values
+
+        # Resolve weather lag_1 from (prev_y, prev_m) or monthly climatology
+        for row_idx in pred_data.index:
+            prov_name = str(pred_data.at[row_idx, 'province'])
+            prov_key = _strip_vn(prov_name)
+            tgt_m = int(pred_data.at[row_idx, 'month'])
+            tgt_y = int(pred_data.at[row_idx, 'year'])
+            prev_m = 12 if tgt_m == 1 else tgt_m - 1
+            prev_y = tgt_y - 1 if tgt_m == 1 else tgt_y
+
+            exact_vals = weather_lookup['exact'].get((prov_key, prev_y, prev_m), {})
+            monthly_vals = weather_lookup['monthly'].get((prov_key, prev_m), {})
+            clim_vals = bundle_climatology.get((prov_name, prev_m), {})
+            overall_vals = weather_lookup['overall'].get(prov_key, {})
+
+            for lag_col, src_col in lag1_pairs:
+                if lag_col not in pred_data.columns and lag_col not in active_features:
+                    continue
+                resolved = exact_vals.get(src_col)
+                if resolved is None:
+                    resolved = monthly_vals.get(src_col)
+                if resolved is None:
+                    resolved = clim_vals.get(lag_col)
+                if resolved is None:
+                    resolved = overall_vals.get(src_col)
+                if resolved is not None:
+                    pred_data.at[row_idx, lag_col] = float(resolved)
+
+        if 'temp_humidity_interaction' in pred_data.columns or 'temp_humidity_interaction' in active_features:
+            if 'temp_lag_1' in pred_data.columns and 'humidity_lag_1' in pred_data.columns:
+                pred_data['temp_humidity_interaction'] = (
+                    pred_data['temp_lag_1'] * pred_data['humidity_lag_1']
+                ) / 100.0
 
         # Generate predictions
         X_pred = pred_data[active_features]
@@ -442,19 +640,67 @@ def train_district_model(
         preds = np.clip(model.predict(dtest), a_min=0, a_max=None)
         rmse = float(np.sqrt(mean_squared_error(y_test, preds)))
         mae = float(mean_absolute_error(y_test, preds))
-        metrics = {'rmse': rmse, 'mae': mae}
-        logger.info(f"HCMC District Model Evaluation - RMSE: {rmse:.2f}, MAE: {mae:.2f}")
 
+        baseline_rmse = rmse
+        baseline_mae = mae
+        rmse_improvement_pct = 0.0
+        if len(weather_active) > 0 and len(X_train) > 0:
+            dtrain_base = xgb.DMatrix(train_data[FEATURES_DISTRICT_BASE], label=y_train, enable_categorical=True)
+            dtest_base = xgb.DMatrix(test_data[FEATURES_DISTRICT_BASE], label=y_test, enable_categorical=True)
+            base_model = xgb.train(params, dtrain_base, num_boost_round=220)
+            base_preds = np.clip(base_model.predict(dtest_base), a_min=0, a_max=None)
+            baseline_rmse = float(np.sqrt(mean_squared_error(y_test, base_preds)))
+            baseline_mae = float(mean_absolute_error(y_test, base_preds))
+            if baseline_rmse > 0:
+                rmse_improvement_pct = round((baseline_rmse - rmse) / baseline_rmse * 100.0, 2)
+
+        feature_importance = {
+            k: round(float(v), 4)
+            for k, v in model.get_score(importance_type='gain').items()
+        }
+        metrics = {
+            'rmse': round(rmse, 4),
+            'mae': round(mae, 4),
+            'baseline_rmse': round(baseline_rmse, 4),
+            'baseline_mae': round(baseline_mae, 4),
+            'rmse_improvement_pct': rmse_improvement_pct,
+            'n_train': int(len(X_train)),
+            'n_test': int(len(X_test)),
+            'n_features': int(len(active_features)),
+            'active_features': list(active_features),
+            'feature_importance_gain': feature_importance,
+        }
+        logger.info(
+            f"HCMC District Model Evaluation - RMSE: {rmse:.2f} (Baseline: {baseline_rmse:.2f}, "
+            f"Δ={rmse_improvement_pct:+.2f}%), MAE: {mae:.2f}"
+        )
+
+    w_lookup_source = None
+    if weather_df is not None and not weather_df.empty:
+        w_tmp = weather_df.copy()
+        if 'province' not in w_tmp.columns:
+            w_tmp['province'] = province
+        else:
+            w_hcm = w_tmp[w_tmp['province'].astype(str).str.contains('Hồ Chí Minh|Ho Chi Minh|HCM', case=False, na=False)]
+            if not w_hcm.empty:
+                w_tmp = w_hcm.copy()
+                w_tmp['province'] = province
+        w_lookup_source = _build_weather_lookup(w_tmp)
+
+    model_path = Path(model_path)
     model_path.parent.mkdir(parents=True, exist_ok=True)
     bundle = {
         'model': model,
         'district_categories': district_categories,
         'active_features': active_features,
         'metrics': metrics,
-        'province': province
+        'province': province,
+        'weather_lookup': w_lookup_source,
     }
     joblib.dump(bundle, model_path)
     logger.info(f"✅ HCMC District XGBoost model saved to {model_path}")
+    if metrics:
+        _save_metrics_summary("hcmc_district_model", metrics, model_path.parent / "xgboost_metrics_summary.json")
     return bundle
 
 
@@ -465,7 +711,8 @@ def predict_future_districts(
     n_months: int = 3
 ) -> pd.DataFrame:
     """
-    Dự báo đệ quy số ca Sốt xuất huyết n_months kế tiếp cho từng Quận/Huyện tại TP. Hồ Chí Minh.
+    Dự báo đệ quy số ca Sốt xuất huyết n_months kế tiếp cho từng Quận/Huyện tại TP. Hồ Chí Minh,
+    có trượt biến trễ thời tiết (lag_1 -> lag_2) và tra cứu thời tiết thực tế / trung bình tháng.
     """
     if not model_bundle:
         return pd.DataFrame()
@@ -484,6 +731,21 @@ def predict_future_districts(
     if prepared.empty:
         return pd.DataFrame()
 
+    weather_lookup = {'exact': {}, 'monthly': {}, 'overall': {}}
+    if weather_df is not None and not weather_df.empty:
+        w_tmp = weather_df.copy()
+        if 'province' not in w_tmp.columns:
+            w_tmp['province'] = province
+        else:
+            w_hcm = w_tmp[w_tmp['province'].astype(str).str.contains('Hồ Chí Minh|Ho Chi Minh|HCM', case=False, na=False)]
+            if not w_hcm.empty:
+                w_tmp = w_hcm.copy()
+                w_tmp['province'] = province
+        weather_lookup = _build_weather_lookup(w_tmp)
+    elif isinstance(model_bundle.get('weather_lookup'), dict):
+        weather_lookup = model_bundle['weather_lookup']
+
+    prov_key = _strip_vn(province)
     latest_date = prepared['date'].max()
     baseline = prepared[prepared['date'] == latest_date].copy()
     if baseline.empty:
@@ -491,6 +753,18 @@ def predict_future_districts(
 
     all_steps = []
     current_state = baseline.copy()
+
+    lag1_pairs = (
+        ('rain_lag_1', 'precipitation_sum'),
+        ('temp_lag_1', 'temp_mean'),
+        ('humidity_lag_1', 'humidity_mean'),
+        ('pm25_lag_1', 'pm25_mean'),
+    )
+    lag2_pairs = (
+        ('rain_lag_2', 'rain_lag_1'),
+        ('temp_lag_2', 'temp_lag_1'),
+        ('humidity_lag_2', 'humidity_lag_1'),
+    )
 
     for step in range(1, n_months + 1):
         pred_data = current_state.copy()
@@ -514,10 +788,35 @@ def predict_future_districts(
             pred_data['cases_lag_2'] = current_state['cases_lag_1'].values
             pred_data['cases_lag_1'] = current_state['predicted_cases'].values
 
-        # Nếu có dữ liệu khí tượng tương ứng tháng dự báo trong weather_df thì cập nhật, ngược lại giữ baseline
-        for w_col in FEATURES_WEATHER_EXTENDED:
-            if w_col in baseline.columns:
-                pred_data[w_col] = baseline[w_col].values
+        # Trượt biến trễ thời tiết: lag_1 -> lag_2
+        src_df_for_lag2 = baseline if step == 1 else current_state
+        for lag2_col, lag1_col in lag2_pairs:
+            if lag2_col in pred_data.columns and lag1_col in src_df_for_lag2.columns:
+                pred_data[lag2_col] = src_df_for_lag2[lag1_col].values
+
+        # Cập nhật lag_1 theo tháng liền trước (prev_y, prev_m) hoặc trung bình khí hậu tháng prev_m
+        tgt_m = int(pred_data['month'].iloc[0])
+        tgt_y = int(pred_data['year'].iloc[0])
+        prev_m = 12 if tgt_m == 1 else tgt_m - 1
+        prev_y = tgt_y - 1 if tgt_m == 1 else tgt_y
+
+        exact_vals = weather_lookup['exact'].get((prov_key, prev_y, prev_m), {})
+        monthly_vals = weather_lookup['monthly'].get((prov_key, prev_m), {})
+        overall_vals = weather_lookup['overall'].get(prov_key, {})
+
+        for lag_col, src_col in lag1_pairs:
+            resolved = exact_vals.get(src_col)
+            if resolved is None:
+                resolved = monthly_vals.get(src_col)
+            if resolved is None:
+                resolved = overall_vals.get(src_col)
+            if resolved is not None:
+                pred_data[lag_col] = float(resolved)
+
+        if 'temp_lag_1' in pred_data.columns and 'humidity_lag_1' in pred_data.columns:
+            pred_data['temp_humidity_interaction'] = (
+                pred_data['temp_lag_1'] * pred_data['humidity_lag_1']
+            ) / 100.0
 
         X_pred = pred_data[active_features]
         dpred = xgb.DMatrix(X_pred, enable_categorical=True)
