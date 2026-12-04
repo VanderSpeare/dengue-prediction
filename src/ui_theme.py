@@ -40,7 +40,7 @@ _DEFAULT_CFG = {
     "effect_labels": {},
 }
 
-_FONT_SCALES = {"standard": ("Vừa", 0.95), "large": ("Lớn", 1.05), "xlarge": ("Rất lớn", 1.2)}
+_FONT_SCALES = {"standard": ("Chuẩn (18px)", 1.0), "large": ("Lớn (18px)", 1.0), "xlarge": ("Rất lớn (22px)", 1.22)}
 _MODE_LABELS = {"day": "☀️ Ngày", "night": "🌙 Đêm"}
 _PRESET_LABELS = {"off": "Tắt", "calm": "Nhẹ", "full": "Đầy đủ"}
 _DISCLAIMER = (

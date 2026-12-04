@@ -40,18 +40,29 @@
       height: 100%;
       z-index: 1;
     }
-    .map-hint {
+    .osm-top-left-stack {
       position: absolute;
       top: 12px;
       left: 12px;
       right: 12px;
-      max-width: 480px;
-      z-index: 500;
+      z-index: 590;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 10px;
+      pointer-events: none;
+    }
+    .map-hint {
+      position: relative;
+      top: auto;
+      left: auto;
+      right: auto;
+      max-width: min(410px, calc(100% - 365px));
       background: rgba(255, 255, 255, 0.92);
       color: #0f172a;
       padding: 8px 12px;
       border-radius: 10px;
-      font-size: 13px;
+      font-size: 12.5px;
       line-height: 1.4;
       box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14);
       pointer-events: none;
@@ -60,6 +71,250 @@
       background: rgba(15, 23, 42, 0.9);
       color: #f1f5f9;
       border: 1px solid #334155;
+    }
+    /* Floating 2026 Infographic 3-Bubble HUD (top-right inside map) */
+    #case-hud-2026 {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      z-index: 600;
+      width: min(338px, calc(100% - 24px));
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: rgba(15, 35, 38, 0.93);
+      color: #f8fafc;
+      border: 1.5px solid rgba(250, 204, 21, 0.45);
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.34);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      display: none;
+    }
+    #case-hud-2026.open { display: block; }
+    .hud-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.2px;
+      color: #fde047;
+    }
+    .hud-toggle-btn {
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      border-radius: 6px;
+      padding: 2px 8px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .hud-toggle-btn:hover { background: rgba(255, 255, 255, 0.24); }
+    .hud-bubbles-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 10px 0 6px;
+    }
+    .hud-bubble {
+      border-radius: 50%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 6px;
+      line-height: 1.15;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+      flex: none;
+    }
+    .hud-bubble-red {
+      width: 100px;
+      height: 100px;
+      background: radial-gradient(circle at 30% 30%, #dc2626, #991b1b);
+      color: #ffffff;
+      border: 2px dashed rgba(254, 202, 202, 0.55);
+    }
+    .hud-bubble-amber {
+      width: 96px;
+      height: 96px;
+      background: radial-gradient(circle at 30% 30%, #fde047, #eab308);
+      color: #1e1b4b;
+      border: 2px solid #fef08a;
+    }
+    .hud-bubble-trend {
+      width: 76px;
+      height: 76px;
+      background: #0f766e;
+      color: #ffffff;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+    }
+    .hud-bubble-trend.up { background: #dc2626; }
+    .hud-bubble-trend.flat { background: #475569; }
+    .hud-num {
+      font-size: 18px;
+      font-weight: 900;
+      letter-spacing: -0.3px;
+    }
+    .hud-bubble-trend .hud-num { font-size: 14px; }
+    .hud-lbl {
+      font-size: 10px;
+      font-weight: 700;
+      margin-top: 2px;
+      opacity: 0.95;
+    }
+    .hud-sub {
+      font-size: 9px;
+      font-weight: 700;
+      margin-top: 1px;
+      opacity: 0.9;
+    }
+    .hud-foot {
+      font-size: 10.5px;
+      color: #cbd5e1;
+      line-height: 1.35;
+      border-top: 1px dashed rgba(255, 255, 255, 0.18);
+      padding-top: 5px;
+    }
+    #case-hud-2026.collapsed .hud-bubbles-row,
+    #case-hud-2026.collapsed .hud-foot { display: none; }
+    #case-hud-2026.collapsed { width: auto; max-width: calc(100% - 24px); }
+    /* Smart Ward/District Popup */
+    .ward-popup-card {
+      min-width: 235px;
+      max-width: 295px;
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: #0f172a;
+    }
+    .ward-popup-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+    .ward-popup-title { font-size: 13.5px; font-weight: 800; color: #0f172a; }
+    .ward-risk-pill {
+      flex: none;
+      padding: 2px 8px;
+      border-radius: 999px;
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .ward-popup-metrics {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 6px 8px;
+      margin-bottom: 8px;
+    }
+    .ward-popup-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .ward-act-btn {
+      width: 100%;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #0f172a;
+      border-radius: 8px;
+      padding: 6px 9px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.15s ease;
+    }
+    .ward-act-btn:hover { background: #e0f2fe; border-color: #0284c7; }
+    .ward-act-btn.primary {
+      background: #0f766e;
+      color: #ffffff;
+      border-color: #0f766e;
+    }
+    .ward-act-btn.primary:hover { background: #115e59; }
+    .ward-act-btn.ai {
+      background: #eff6ff;
+      color: #1d4ed8;
+      border-color: #93c5fd;
+    }
+    .ward-act-btn.ai:hover { background: #dbeafe; }
+    /* Safety Radar Card (bottom-left inside map) */
+    #safety-radar-card {
+      position: absolute;
+      bottom: 16px;
+      left: 12px;
+      z-index: 620;
+      width: min(350px, calc(100% - 76px));
+      max-height: calc(100% - 140px);
+      overflow-y: auto;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.96);
+      color: #0f172a;
+      border: 1.5px solid #cbd5e1;
+      box-shadow: 0 14px 32px rgba(15, 23, 42, 0.28);
+      backdrop-filter: blur(10px);
+      display: none;
+    }
+    #safety-radar-card.open { display: block; }
+    body.night #safety-radar-card {
+      background: rgba(15, 23, 42, 0.95);
+      border-color: #334155;
+      color: #f1f5f9;
+    }
+    .radar-hdr {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .radar-badge {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 700;
+      margin-top: 3px;
+    }
+    .radar-close {
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #475569;
+      font-weight: 700;
+      cursor: pointer;
+      flex: none;
+    }
+    body.night .radar-close { background: #1e293b; border-color: #475569; color: #cbd5e1; }
+    .radar-stats {
+      font-size: 12px;
+      background: #f1f5f9;
+      border-radius: 8px;
+      padding: 6px 8px;
+      margin-bottom: 8px;
+      line-height: 1.45;
+    }
+    body.night .radar-stats { background: #1e293b; }
+    .radar-actions-list {
+      margin: 4px 0 8px 16px;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .radar-actions-list li { margin-bottom: 4px; }
+    .radar-btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
     }
     /* Google Maps style bottom-right controls */
     .gmaps-ctrl-stack {
@@ -372,13 +627,204 @@
       box-shadow: 0 8px 20px rgba(0, 0, 0, 0.24);
       display: none;
     }
-    @media (max-width: 640px) {
+    /* Fixed Top-Left Large Orange-Red Official HCMC Total Cases Circle */
+    .hcmc-dock-anchor {
+      position: relative;
+      flex: none;
+      margin: 6px 0 0 6px;
+      pointer-events: auto;
+      display: none;
+    }
+    .hcmc-dock-anchor.open {
+      display: block;
+    }
+    .hcmc-total-circle {
+      width: 118px;
+      height: 118px;
+      margin: 0;
+      font-family: inherit;
+      outline: none;
+      border-radius: 50%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 8px;
+      cursor: pointer;
+      user-select: none;
+      background: radial-gradient(circle at 32% 28%, rgba(251, 146, 60, 0.95), rgba(234, 88, 12, 0.93) 56%, rgba(220, 38, 38, 0.95) 100%);
+      border: 3px solid rgba(255, 255, 255, 0.96);
+      box-shadow: 0 0 0 7px rgba(234, 88, 12, 0.24), 0 14px 30px rgba(194, 65, 12, 0.42);
+      color: #ffffff;
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+    .hcmc-total-circle:hover {
+      transform: scale(1.04);
+      box-shadow: 0 0 0 10px rgba(234, 88, 12, 0.32), 0 18px 34px rgba(194, 65, 12, 0.50);
+    }
+    .hcmc-total-circle.no-data {
+      background: radial-gradient(circle at 35% 30%, rgba(254, 215, 170, 0.92), rgba(251, 146, 60, 0.84));
+      border: 2.5px dashed #c2410c;
+      color: #7c2d12;
+      box-shadow: 0 0 0 6px rgba(234, 88, 12, 0.14);
+    }
+    .hcmc-tc-top {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.2px;
+      opacity: 0.96;
+      line-height: 1.15;
+    }
+    .hcmc-tc-val {
+      font-size: 19px;
+      font-weight: 900;
+      letter-spacing: -0.4px;
+      line-height: 1.15;
+      margin: 2px 0;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+    }
+    .hcmc-total-circle.no-data .hcmc-tc-val {
+      font-size: 12.5px;
+      text-shadow: none;
+    }
+    .hcmc-tc-sub {
+      font-size: 9.5px;
+      font-weight: 700;
+      opacity: 0.95;
+      line-height: 1.15;
+      max-width: 92%;
+    }
+    .hcmc-detail-popover {
+      position: absolute;
+      top: 0;
+      left: calc(100% + 12px);
+      z-index: 650;
+      width: min(335px, calc(100vw - 48px));
+      max-height: 385px;
+      overflow-y: auto;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.97);
+      color: #0f172a;
+      border: 1.5px solid #fdba74;
+      box-shadow: 0 14px 32px rgba(15, 23, 42, 0.28);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      display: none;
+    }
+    .hcmc-detail-popover.open {
+      display: block;
+    }
+    body.night .hcmc-detail-popover {
+      background: rgba(15, 23, 42, 0.96);
+      color: #f1f5f9;
+      border-color: #ea580c;
+    }
+    .hcmc-pop-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+      font-size: 13px;
+      font-weight: 800;
+      color: #c2410c;
+    }
+    body.night .hcmc-pop-hdr {
+      color: #fb923c;
+    }
+    .hcmc-pop-close {
+      flex: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #475569;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    body.night .hcmc-pop-close {
+      background: #1e293b;
+      border-color: #475569;
+      color: #cbd5e1;
+    }
+    .hcmc-circle-popup {
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: inherit;
+    }
+    .hcmc-weeks-tbl {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 6px;
+      font-size: 11.5px;
+    }
+    .hcmc-weeks-tbl th,
+    .hcmc-weeks-tbl td {
+      border-bottom: 1px solid #e2e8f0;
+      padding: 3px 4px;
+      text-align: left;
+    }
+    .hcmc-weeks-tbl th {
+      font-weight: 700;
+      color: #475569;
+      background: #f8fafc;
+    }
+    body.night .hcmc-weeks-tbl th {
+      background: #1e293b;
+      color: #cbd5e1;
+    }
+    body.night .hcmc-weeks-tbl th,
+    body.night .hcmc-weeks-tbl td {
+      border-bottom-color: #334155;
+    }
+    @media (max-width: 768px) {
       .map-hint {
-        top: 56px;
+        max-width: 100%;
+      }
+      #case-hud-2026 {
+        top: 66px;
+        right: 10px;
+        width: min(310px, calc(100% - 20px));
+      }
+    }
+    @media (max-width: 640px) {
+      .osm-top-left-stack {
+        top: 10px;
         left: 10px;
         right: 10px;
-        font-size: 12px;
+        gap: 8px;
+      }
+      .map-hint {
+        max-width: 100%;
+        font-size: 11.5px;
         padding: 6px 10px;
+      }
+      .hcmc-detail-popover {
+        top: calc(100% + 10px);
+        left: 0;
+        width: min(320px, calc(100vw - 36px));
+        max-height: 310px;
+      }
+      #case-hud-2026 {
+        top: 56px;
+        right: 10px;
+        padding: 8px 10px;
+      }
+      .hud-bubble-red, .hud-bubble-amber { width: 82px; height: 82px; }
+      .hud-bubble-trend { width: 66px; height: 66px; }
+      .hud-num { font-size: 15px; }
+      #safety-radar-card {
+        left: 10px;
+        right: 60px;
+        width: auto;
+        bottom: 12px;
       }
       #pin-overlay-card {
         left: 12px;
@@ -393,8 +839,55 @@
 <body>
   <div id="map-wrapper">
     <div id="map"></div>
-    <div class="map-hint">
-      📌 Chạm hoặc nhấp vào bản đồ để ghim vị trí &amp; thêm ý kiến / bình luận.
+    <div class="osm-top-left-stack">
+      <div class="map-hint">
+        🗺️ Bấm vào phường/quận để xem nguy cơ, quét Radar 500m/1km, hỏi AI Gemini hoặc ghim phản ánh.
+      </div>
+      <div id="hcmc-total-circle-anchor" class="hcmc-dock-anchor" role="region" aria-label="Tổng ca sốt xuất huyết TP.HCM">
+        <button type="button" id="hcmc-total-circle-dock" class="hcmc-total-circle" title="Bấm để xem chi tiết số ca theo tuần"></button>
+        <div id="hcmc-circle-detail-popover" class="hcmc-detail-popover" role="dialog" aria-label="Chi tiết số ca TP.HCM theo tuần"></div>
+      </div>
+    </div>
+    <div id="case-hud-2026" role="region" aria-label="Thống kê ca mắc 2026">
+      <div class="hud-hdr">
+        <span id="hud-title-text">📊 SXH TP.HCM · T01/2026</span>
+        <button type="button" id="hud-toggle-btn" class="hud-toggle-btn" title="Thu gọn / Mở rộng">▲</button>
+      </div>
+      <div class="hud-bubbles-row">
+        <div class="hud-bubble hud-bubble-red">
+          <span class="hud-num" id="hud-ytd-num">0</span>
+          <span class="hud-lbl">Tổng tích lũy</span>
+          <span class="hud-sub" id="hud-ytd-sub">từ T01/2026</span>
+        </div>
+        <div class="hud-bubble hud-bubble-amber">
+          <span class="hud-num" id="hud-month-num">0</span>
+          <span class="hud-lbl" id="hud-month-lbl">Ca tháng</span>
+          <span class="hud-sub" id="hud-month-sub"></span>
+        </div>
+        <div class="hud-bubble hud-bubble-trend" id="hud-trend-circle">
+          <span class="hud-num" id="hud-trend-num">—</span>
+          <span class="hud-lbl" id="hud-trend-lbl">so tháng trước</span>
+        </div>
+      </div>
+      <div class="hud-foot" id="hud-foot-note">
+        ⓘ Dữ liệu 2026 ẩn danh địa chỉ · Màu vùng thể hiện nguy cơ phân rã đa nhân tố.
+      </div>
+    </div>
+    <div id="safety-radar-card" role="dialog" aria-label="Radar an toàn quanh vị trí">
+      <div class="radar-hdr">
+        <div>
+          <div style="font-size:13.5px;font-weight:800;" id="radar-title">📡 Radar An toàn 500m / 1km</div>
+          <span class="radar-badge" id="radar-badge">Đang quét...</span>
+        </div>
+        <button type="button" id="radar-close-btn" class="radar-close" title="Đóng Radar">✕</button>
+      </div>
+      <div class="radar-stats" id="radar-stats"></div>
+      <div style="font-size:12px;font-weight:800;">🛡️ 3 việc nên làm ngay tại chỗ:</div>
+      <ol class="radar-actions-list" id="radar-actions-list"></ol>
+      <div class="radar-btn-row">
+        <button type="button" id="radar-ask-ai-btn" class="ward-act-btn ai" style="text-align:center;">✦ Hỏi AI Gemini</button>
+        <button type="button" id="radar-pin-btn" class="ward-act-btn primary" style="text-align:center;">📌 Ghim tại đây</button>
+      </div>
     </div>
     <div id="pin-overlay-card" role="dialog" aria-label="Ghim phản ánh dịch tễ">
       <div class="pin-card-hdr">
@@ -482,9 +975,11 @@
     let currentTheme = null;
     let currentMapStyle = null;
     let dataLayer = null;
+    let hcmcTotalLayer = null;
     let geoLayer = null;
     let pinsLayer = null;
     let userLayer = null;
+    let radarLayer = null;
     let draftPinMarker = null;
     let draftLatLon = null;
     let initialized = false;
@@ -495,6 +990,320 @@
     let myLocBtnEl = null;
     let serverPins = [];
     let pendingPins = [];
+    let lastArgs = {};
+    let currentGeoJson = null;
+    let currentChoroValues = {};
+    let hudCollapsed = false;
+    let currentHudSummary = null;
+    let activeRadarCtx = null;
+
+    function formatDotInt(n) {
+      const val = Math.round(Number(n || 0));
+      return val.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    }
+
+    function haversineMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371008.8;
+      const toRad = (d) => (Number(d) * Math.PI) / 180;
+      const p1 = toRad(lat1);
+      const p2 = toRad(lat2);
+      const dp = toRad(Number(lat2) - Number(lat1));
+      const dl = toRad(Number(lon2) - Number(lon1));
+      const a = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * (Math.sin(dl / 2) ** 2);
+      return 2 * R * Math.asin(Math.min(1, Math.sqrt(Math.max(0, a))));
+    }
+
+    function pointInRing(lon, lat, ring) {
+      let inside = false;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const xi = Number(ring[i][0]), yi = Number(ring[i][1]);
+        const xj = Number(ring[j][0]), yj = Number(ring[j][1]);
+        const intersect = ((yi > lat) !== (yj > lat)) && (lon < ((xj - xi) * (lat - yi)) / ((yj - yi) || 1e-12) + xi);
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    }
+
+    function pointInGeoFeature(lat, lon, feat) {
+      const geom = feat && feat.geometry;
+      if (!geom || !geom.coordinates) return false;
+      if (geom.type === "Polygon") {
+        if (!geom.coordinates.length || !pointInRing(lon, lat, geom.coordinates[0])) return false;
+        for (let h = 1; h < geom.coordinates.length; h++) {
+          if (pointInRing(lon, lat, geom.coordinates[h])) return false;
+        }
+        return true;
+      }
+      if (geom.type === "MultiPolygon") {
+        for (const poly of geom.coordinates) {
+          if (!poly.length || !pointInRing(lon, lat, poly[0])) continue;
+          let inHole = false;
+          for (let h = 1; h < poly.length; h++) {
+            if (pointInRing(lon, lat, poly[h])) { inHole = true; break; }
+          }
+          if (!inHole) return true;
+        }
+      }
+      return false;
+    }
+
+    function getRegionDisplayName(props) {
+      if (!props) return "Khu vực";
+      return (props.ward ? (props.adm1_name1 || props.ward) : (props.district || props.adm1_name1)) || "Khu vực";
+    }
+
+    function findRegionForPoint(lat, lon) {
+      const feats = (currentGeoJson && currentGeoJson.features) || [];
+      for (const feat of feats) {
+        if (pointInGeoFeature(lat, lon, feat)) {
+          const name = getRegionDisplayName(feat.properties);
+          return { name: name, props: feat.properties || {}, info: currentChoroValues[name] || {} };
+        }
+      }
+      let best = null;
+      let bestDist = Infinity;
+      for (const feat of feats) {
+        const props = feat.properties || {};
+        if (props.center_lat != null && props.center_lon != null) {
+          const d = haversineMeters(lat, lon, props.center_lat, props.center_lon);
+          if (d < bestDist) {
+            bestDist = d;
+            const name = getRegionDisplayName(props);
+            best = { name: name, props: props, info: currentChoroValues[name] || {} };
+          }
+        }
+      }
+      return bestDist <= 8000 ? best : null;
+    }
+
+    function renderCaseHud2026(hud) {
+      const box = document.getElementById("case-hud-2026");
+      if (!box) return;
+      currentHudSummary = hud || null;
+      if (!hud) {
+        box.classList.remove("open");
+        return;
+      }
+      box.classList.add("open");
+      const titleEl = document.getElementById("hud-title-text");
+      const toggleEl = document.getElementById("hud-toggle-btn");
+      const ytdNumEl = document.getElementById("hud-ytd-num");
+      const ytdSubEl = document.getElementById("hud-ytd-sub");
+      const mNumEl = document.getElementById("hud-month-num");
+      const mLblEl = document.getElementById("hud-month-lbl");
+      const mSubEl = document.getElementById("hud-month-sub");
+      const tCircleEl = document.getElementById("hud-trend-circle");
+      const tNumEl = document.getElementById("hud-trend-num");
+      const tLblEl = document.getElementById("hud-trend-lbl");
+
+      const pct = hud.mom_change_pct;
+      const pctTxt = pct == null ? "—" : `${pct > 0 ? "+" : ""}${Number(pct).toFixed(1).replace(".", ",")}%`;
+
+      if (hudCollapsed) {
+        box.classList.add("collapsed");
+        if (titleEl) titleEl.textContent = `📊 ${hud.period_label}: ${formatDotInt(hud.month_cases)} ca (${pctTxt}) | Tích lũy: ${formatDotInt(hud.ytd_cases)}`;
+        if (toggleEl) toggleEl.textContent = "▼";
+      } else {
+        box.classList.remove("collapsed");
+        if (titleEl) titleEl.textContent = `📊 SXH TP.HCM · ${hud.period_label || ""}`;
+        if (toggleEl) toggleEl.textContent = "▲";
+      }
+      if (ytdNumEl) ytdNumEl.textContent = formatDotInt(hud.ytd_cases);
+      if (ytdSubEl) ytdSubEl.textContent = `từ T01/${hud.year || 2026}`;
+      if (mNumEl) mNumEl.textContent = formatDotInt(hud.month_cases);
+      if (mLblEl) mLblEl.textContent = `Ca ${hud.period_label || "tháng"}`;
+      if (mSubEl) {
+        mSubEl.textContent = hud.is_partial && hud.observed_days
+          ? `${hud.observed_days} ngày · ~${formatDotInt(hud.prorated_cases)}/th`
+          : "số thực tế";
+      }
+      if (tCircleEl) {
+        tCircleEl.classList.remove("up", "flat");
+        if (pct == null) tCircleEl.classList.add("flat");
+        else if (Number(pct) > 0) tCircleEl.classList.add("up");
+      }
+      if (tNumEl) tNumEl.textContent = pctTxt;
+      if (tLblEl) tLblEl.textContent = hud.prev_month_label ? `so ${hud.prev_month_label}` : "so tháng trước";
+    }
+
+    function countNearbyPinsAndHotspots(lat, lon) {
+      const allPins = [...pendingPins, ...serverPins];
+      const markers = Array.isArray(lastArgs.markers) ? lastArgs.markers : [];
+      const floodZones = Array.isArray(lastArgs.flood_zones_summary) ? lastArgs.flood_zones_summary : [];
+      let pins500 = 0, pins1000 = 0, activePins500 = 0, hotspots500 = 0, hotspots1000 = 0;
+      let nearest = null;
+
+      allPins.forEach((p) => {
+        if (p.hidden || p.status === "spam" || p.lat == null || p.lon == null) return;
+        const d = haversineMeters(lat, lon, p.lat, p.lon);
+        const active = p.status !== "resolved";
+        if (d <= 500) {
+          pins500 += 1;
+          if (active) activePins500 += 1;
+        }
+        if (d <= 1000) pins1000 += 1;
+        if (active && (!nearest || d < nearest.dist)) {
+          nearest = { dist: d, label: p.category || "Phản ánh cộng đồng", detail: (p.comment || "").slice(0, 45) };
+        }
+      });
+
+      markers.forEach((m) => {
+        if (m.lat == null || m.lon == null) return;
+        const d = haversineMeters(lat, lon, m.lat, m.lon);
+        if (d <= 500) hotspots500 += 1;
+        if (d <= 1000) hotspots1000 += 1;
+        if (!nearest || d < nearest.dist) {
+          nearest = { dist: d, label: "Điểm nóng dịch tễ", detail: (m.title || "").slice(0, 48) };
+        }
+      });
+
+      const nearFloods = floodZones
+        .map((fz) => Object.assign({}, fz, { dist: haversineMeters(lat, lon, fz.lat, fz.lon) }))
+        .filter((fz) => fz.dist <= 1200)
+        .sort((a, b) => a.dist - b.dist);
+
+      return { pins500, pins1000, activePins500, hotspots500, hotspots1000, nearest, nearFloods };
+    }
+
+    function emitAskAiRegion(regionName, info, lat, lon, nearbyPins500) {
+      const pMeta = lastArgs.period_meta || {};
+      const payload = {
+        action: "ask_ai_region",
+        region_name: regionName || "TP. Hồ Chí Minh",
+        district: (info && info.district) || "",
+        year: pMeta.year || (currentHudSummary && currentHudSummary.year) || 2026,
+        month: pMeta.month || (currentHudSummary && currentHudSummary.month) || 10,
+        period_label: pMeta.period_label || (currentHudSummary && currentHudSummary.period_label) || "",
+        is_dasymetric: Boolean(info && info.is_dasymetric),
+        risk_score: info && info.risk_score != null ? Number(info.risk_score) : null,
+        risk_label: (info && info.risk_label) || "",
+        est_low: info && info.est_low != null ? Number(info.est_low) : null,
+        est_high: info && info.est_high != null ? Number(info.est_high) : null,
+        cases: info && info.cases != null ? Number(info.cases) : null,
+        drivers: (info && info.drivers_text) || "",
+        rain_mm: info && info.rain_mm != null ? Number(info.rain_mm) : null,
+        aedes_score: info && info.aedes_score != null ? Number(info.aedes_score) : null,
+        flood_score: info && info.flood_score != null ? Number(info.flood_score) : null,
+        nearby_pins_500m: Number(nearbyPins500 || 0),
+        lat: Number(Number(lat).toFixed(6)),
+        lon: Number(Number(lon).toFixed(6)),
+        ts: Date.now()
+      };
+      showPinToast("✦ Đang gửi ngữ cảnh khu vực sang Trợ lý AI Gemini...");
+      emitValue(payload);
+    }
+
+    function closeSafetyRadar() {
+      const card = document.getElementById("safety-radar-card");
+      if (card) card.classList.remove("open");
+      if (radarLayer) radarLayer.clearLayers();
+      activeRadarCtx = null;
+    }
+
+    function runSafetyRadar(lat, lon, sourceLabel) {
+      if (!map || !radarLayer) return;
+      const cLat = Number(lat);
+      const cLon = Number(lon);
+      radarLayer.clearLayers();
+
+      L.circle([cLat, cLon], {
+        radius: 1000,
+        color: "#0284c7",
+        fillColor: "#0284c7",
+        fillOpacity: 0.06,
+        weight: 1.8,
+        dashArray: "6, 5"
+      }).addTo(radarLayer);
+
+      L.circle([cLat, cLon], {
+        radius: 500,
+        color: "#ea580c",
+        fillColor: "#ea580c",
+        fillOpacity: 0.13,
+        weight: 2.2
+      }).addTo(radarLayer);
+
+      L.circleMarker([cLat, cLon], {
+        radius: 7,
+        color: "#ffffff",
+        fillColor: "#ea580c",
+        fillOpacity: 1,
+        weight: 2
+      }).bindTooltip("📡 Tâm Radar 500m / 1km").addTo(radarLayer);
+
+      const reg = findRegionForPoint(cLat, cLon);
+      const regName = reg ? reg.name : (sourceLabel || "Vị trí đang quét");
+      const info = (reg && reg.info) || {};
+      const scan = countNearbyPinsAndHotspots(cLat, cLon);
+
+      const riskScore = info.risk_score != null ? Number(info.risk_score) : null;
+      const rainMm = info.rain_mm != null ? Number(info.rain_mm) : 0;
+      const hasFloodNear = scan.nearFloods.length > 0 || (info.flood_score != null && Number(info.flood_score) >= 55);
+
+      let badgeText = "🟢 Khu vực tương đối an toàn";
+      let badgeColor = "#0F766E";
+      if ((scan.nearest && scan.nearest.dist <= 500) || (riskScore != null && riskScore >= 75)) {
+        badgeText = "🔴 Cảnh báo gần điểm nóng / nguy cơ rất cao";
+        badgeColor = "#B91C1C";
+      } else if ((riskScore != null && riskScore >= 55) || (scan.nearest && scan.nearest.dist <= 1000)) {
+        badgeText = "🟠 Nguy cơ cao quanh khu vực";
+        badgeColor = "#EA580C";
+      } else if ((riskScore != null && riskScore >= 35) || rainMm >= 120) {
+        badgeText = "🟡 Cần cảnh giác theo dõi";
+        badgeColor = "#D97706";
+      }
+
+      const actions = [];
+      if (rainMm >= 120 || hasFloodNear) {
+        const floodNote = scan.nearFloods.length ? ` (gần điểm ngập ${escapeHtml(scan.nearFloods[0].name)})` : "";
+        actions.push(`<b>Diệt nước đọng trong 24h:</b> Mưa cao / dễ đọng nước${floodNote} — lật úp lu khạp, khay chậu, máng xối quanh nhà ngay.`);
+      } else {
+        actions.push(`<b>Kiểm tra lăng quăng hàng tuần:</b> Thay nước bình hoa, chén nước chân tủ, dọn phế thải đọng nước quanh sân.`);
+      }
+
+      if ((scan.nearest && scan.nearest.dist <= 500) || (riskScore != null && riskScore >= 55)) {
+        actions.push(`<b>Chống muỗi đốt ban ngày:</b> Khu vực có mật độ nguy cơ cao — ngủ mùng cả ban ngày, dùng kem/bình xua muỗi cho trẻ em &amp; người cao tuổi.`);
+      } else {
+        actions.push(`<b>Phòng muỗi chủ động:</b> Mặc quần áo dài tay sáng màu vào sáng sớm và chiều tối, lắp lưới chống muỗi cửa sổ.`);
+      }
+
+      if (riskScore != null && riskScore >= 75) {
+        actions.push(`<b>Theo dõi dấu hiệu cảnh báo (A97.1):</b> Nếu sốt cao đột ngột kèm đau bụng, nôn nhiều hoặc chảy máu cam/chân răng, đi viện ngay; <i>không tự uống Aspirin/Ibuprofen</i>.`);
+      } else {
+        actions.push(`<b>Theo dõi sức khỏe:</b> Nếu sốt liên tục trên 2 ngày không giảm, đi khám sớm và báo trạm y tế phường khi có ca nghi nhiễm.`);
+      }
+
+      const titleEl = document.getElementById("radar-title");
+      const badgeEl = document.getElementById("radar-badge");
+      const statsEl = document.getElementById("radar-stats");
+      const listEl = document.getElementById("radar-actions-list");
+      const cardEl = document.getElementById("safety-radar-card");
+
+      if (titleEl) titleEl.textContent = `📡 Radar quanh: ${regName}`;
+      if (badgeEl) {
+        badgeEl.textContent = badgeText;
+        badgeEl.style.background = badgeColor;
+      }
+      if (statsEl) {
+        const regLine = riskScore != null
+          ? `<b>Nguy cơ vùng:</b> ${riskScore.toFixed(0)}/100 (${escapeHtml(info.risk_label || "")}) · ${escapeHtml(info.est_range_label || "")}<br/>`
+          : (info.hide_region_cases
+              ? `<b>Biến động điểm nóng:</b> ${escapeHtml(info.trend_badge || "Chưa ghi nhận")}<br/>`
+              : (info.cases != null ? `<b>Ca ghi nhận tại vùng:</b> ${Number(info.cases).toLocaleString()} ca<br/>` : ""));
+        const nearLine = scan.nearest
+          ? `<b>Điểm chú ý gần nhất:</b> ${escapeHtml(scan.nearest.label)} cách <b>${Math.round(scan.nearest.dist)}m</b>`
+          : `<b>Điểm chú ý gần nhất:</b> Chưa ghi nhận ghim/ổ dịch gần`;
+        statsEl.innerHTML =
+          regLine +
+          `<b>Trong 500m / 1km:</b> ${scan.pins500} ghim (${scan.activePins500} đang xử lý) · ${scan.hotspots1000} điểm nóng<br/>` +
+          nearLine;
+      }
+      if (listEl) {
+        listEl.innerHTML = actions.map((a) => `<li>${a}</li>`).join("");
+      }
+      activeRadarCtx = { regionName: regName, info: info, lat: cLat, lon: cLon, pins500: scan.pins500 };
+      if (cardEl) cardEl.classList.add("open");
+    }
 
     function openDraftPinOverlay(lat, lon) {
       draftLatLon = { lat: Number(lat), lon: Number(lon) };
@@ -537,6 +1346,60 @@
       if (cardEl) {
         ["click", "mousedown", "pointerdown", "touchstart", "dblclick", "wheel"].forEach((evt) => {
           cardEl.addEventListener(evt, (e) => e.stopPropagation());
+        });
+      }
+      ["case-hud-2026", "safety-radar-card", "hcmc-total-circle-anchor"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        ["click", "mousedown", "pointerdown", "touchstart", "dblclick", "wheel"].forEach((evt) => {
+          el.addEventListener(evt, (e) => e.stopPropagation());
+        });
+      });
+      const circleDockBtn = document.getElementById("hcmc-total-circle-dock");
+      if (circleDockBtn) {
+        circleDockBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const popEl = document.getElementById("hcmc-circle-detail-popover");
+          if (popEl) popEl.classList.toggle("open");
+        });
+      }
+      const hudToggle = document.getElementById("hud-toggle-btn");
+      if (hudToggle) {
+        hudToggle.addEventListener("click", (e) => {
+          e.stopPropagation();
+          hudCollapsed = !hudCollapsed;
+          renderCaseHud2026(currentHudSummary);
+        });
+      }
+      const radarClose = document.getElementById("radar-close-btn");
+      if (radarClose) {
+        radarClose.addEventListener("click", (e) => {
+          e.stopPropagation();
+          closeSafetyRadar();
+        });
+      }
+      const radarAiBtn = document.getElementById("radar-ask-ai-btn");
+      if (radarAiBtn) {
+        radarAiBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (!activeRadarCtx) return;
+          emitAskAiRegion(
+            activeRadarCtx.regionName,
+            activeRadarCtx.info,
+            activeRadarCtx.lat,
+            activeRadarCtx.lon,
+            activeRadarCtx.pins500
+          );
+        });
+      }
+      const radarPinBtn = document.getElementById("radar-pin-btn");
+      if (radarPinBtn) {
+        radarPinBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (!activeRadarCtx) return;
+          openDraftPinOverlay(activeRadarCtx.lat, activeRadarCtx.lon);
+          const areaEl = document.getElementById("pin-area");
+          if (areaEl && !areaEl.value) areaEl.value = activeRadarCtx.regionName || "";
         });
       }
       const closeBtn = document.getElementById("pin-overlay-close");
@@ -704,9 +1567,16 @@
           zoomControl: false,
           tap: true
         });
+        map.createPane("hcmcCirclePane");
+        map.getPane("hcmcCirclePane").style.zIndex = 415;
+        map.createPane("hotspotPane");
+        map.getPane("hotspotPane").style.zIndex = 450;
+
         dataLayer = L.layerGroup().addTo(map);
+        hcmcTotalLayer = L.layerGroup().addTo(map);
         pinsLayer = L.layerGroup().addTo(map);
         userLayer = L.layerGroup().addTo(map);
+        radarLayer = L.layerGroup().addTo(map);
 
         const GoogleMapsControls = L.Control.extend({
           options: { position: "bottomright" },
@@ -755,6 +1625,8 @@
         map.addControl(new GoogleMapsControls());
 
         map.on("click", function (e) {
+          const popEl = document.getElementById("hcmc-circle-detail-popover");
+          if (popEl) popEl.classList.remove("open");
           const { lat, lng } = e.latlng;
           openDraftPinOverlay(lat, lng);
         });
@@ -807,6 +1679,84 @@
       );
     }
 
+    function buildHcmcCirclePopupHtml(cfg) {
+      const weeks = Array.isArray(cfg.weeks_detail) ? cfg.weeks_detail : [];
+      const valHtml = cfg.has_data
+        ? `<b style="color:#c2410c;font-size:15px;">${escapeHtml(cfg.cases_formatted)} ca</b>`
+        : `<b style="color:#c2410c;">Chưa có số liệu</b>`;
+      const ytdHtml = cfg.ytd_cumulative != null
+        ? `<div><b>Tích lũy từ đầu năm:</b> ${escapeHtml(cfg.ytd_formatted)} ca</div>`
+        : "";
+      const scopeHtml = cfg.boundary_scope
+        ? `<div><b>Địa bàn:</b> ${escapeHtml(cfg.boundary_scope)}</div>`
+        : "";
+      const momHtml = cfg.mom_note
+        ? `<div><b>Đối chiếu tháng trước:</b> ${escapeHtml(cfg.mom_note)}</div>`
+        : "";
+      const weeksHtml = weeks.length
+        ? `<table class="hcmc-weeks-tbl"><thead><tr><th>Tuần</th><th>Thời gian</th><th>Ca tuần</th><th>Tích lũy</th></tr></thead><tbody>` +
+          weeks.map((w) => {
+            const dt = (w.from_date && w.to_date) ? `${escapeHtml(w.from_date.slice(0, 5))}–${escapeHtml(w.to_date.slice(0, 5))}` : "—";
+            return `<tr><td>T${escapeHtml(w.week)}</td><td>${dt}</td><td><b>${escapeHtml(w.cases_formatted)}</b></td><td>${escapeHtml(w.cum_formatted)}</td></tr>`;
+          }).join("") +
+          `</tbody></table>`
+        : "";
+      return (
+        `<div class="hcmc-circle-popup">` +
+        `<div><b>Số ca ghi nhận:</b> ${valHtml} <small>(${escapeHtml(cfg.sublabel || "")})</small></div>` +
+        ytdHtml + scopeHtml + momHtml + weeksHtml +
+        `<div style="margin-top:6px;font-size:11px;color:#64748b;">Nguồn: ${escapeHtml(cfg.source_label || "HCDC & Sở Y tế TP.HCM")}</div>` +
+        `</div>`
+      );
+    }
+
+    function renderHcmcTotalCircle(circleCfg) {
+      if (hcmcTotalLayer) hcmcTotalLayer.clearLayers();
+      const anchorEl = document.getElementById("hcmc-total-circle-anchor");
+      const dockEl = document.getElementById("hcmc-total-circle-dock");
+      const popEl = document.getElementById("hcmc-circle-detail-popover");
+      if (!anchorEl || !dockEl || !popEl) return;
+
+      if (!circleCfg) {
+        anchorEl.classList.remove("open");
+        popEl.classList.remove("open");
+        return;
+      }
+
+      const r = Math.max(54, Math.min(68, Number(circleCfg.radius_px || 60)));
+      const diam = Math.round(r * 2);
+      dockEl.style.width = diam + "px";
+      dockEl.style.height = diam + "px";
+      dockEl.className = "hcmc-total-circle" + (circleCfg.has_data ? "" : " no-data");
+
+      const mainTxt = circleCfg.has_data ? `${escapeHtml(circleCfg.cases_formatted)} ca` : "Chưa có số liệu";
+      dockEl.innerHTML =
+        `<span class="hcmc-tc-top">TP.HCM · ${escapeHtml(circleCfg.period_label || "")}</span>` +
+        `<span class="hcmc-tc-val">${mainTxt}</span>` +
+        `<span class="hcmc-tc-sub">${escapeHtml(circleCfg.sublabel || "")}</span>`;
+
+      const tipTxt = circleCfg.has_data
+        ? `Tổng ca TP.HCM (${circleCfg.period_label}): ${circleCfg.cases_formatted} ca · ${circleCfg.sublabel} (Bấm để xem từng tuần)`
+        : `TP.HCM (${circleCfg.period_label}): Chưa có số liệu`;
+      dockEl.setAttribute("title", tipTxt);
+
+      popEl.innerHTML =
+        `<div class="hcmc-pop-hdr">` +
+        `<span>🟠 Tổng ca SXH TP.HCM · ${escapeHtml(circleCfg.period_label || "")}</span>` +
+        `<button type="button" id="hcmc-popover-close" class="hcmc-pop-close" title="Đóng">✕</button>` +
+        `</div>` +
+        buildHcmcCirclePopupHtml(circleCfg);
+
+      const closePopBtn = document.getElementById("hcmc-popover-close");
+      if (closePopBtn) {
+        closePopBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          popEl.classList.remove("open");
+        });
+      }
+      anchorEl.classList.add("open");
+    }
+
     function renderDataMarkers(markers) {
       if (!dataLayer) return;
       dataLayer.clearLayers();
@@ -814,6 +1764,7 @@
         if (pt.lat == null || pt.lon == null) return;
         if (pt.radius_meters && pt.radius_meters > 0) {
           L.circle([pt.lat, pt.lon], {
+            pane: "hotspotPane",
             radius: pt.radius_meters,
             color: pt.color || "#d90429",
             fillColor: pt.color || "#d90429",
@@ -822,10 +1773,11 @@
           }).addTo(dataLayer);
         }
         const m = L.circleMarker([pt.lat, pt.lon], {
+          pane: "hotspotPane",
           radius: pt.radius_px || 10,
           color: "#ffffff",
           fillColor: pt.color || "#d90429",
-          fillOpacity: 0.85,
+          fillOpacity: 0.88,
           weight: 1.5
         });
         if (pt.title) {
@@ -834,6 +1786,9 @@
         if (pt.popup_html) {
           m.bindPopup(`<div class="pin-popup">${pt.popup_html}</div>`, { autoPan: false });
         }
+        m.on("click", (ev) => {
+          L.DomEvent.stopPropagation(ev);
+        });
         m.addTo(dataLayer);
       });
     }
@@ -854,38 +1809,141 @@
         map.removeLayer(geoLayer);
         geoLayer = null;
       }
+      currentGeoJson = geojsonData || null;
+      currentChoroValues = valuesByProvince || {};
       if (!geojsonData || !geojsonData.features) return;
-      const vals = Object.values(valuesByProvince || {}).map((v) => Number(v.cases || 0));
+      const vals = Object.values(currentChoroValues).map((v) => Number(v.cases || 0));
       const maxVal = vals.length ? Math.max(...vals) : 1;
 
       geoLayer = L.geoJSON(geojsonData, {
         style: function (feature) {
           const props = (feature && feature.properties) || {};
-          const name = props.ward ? (props.adm1_name1 || props.ward) : (props.district || props.adm1_name1);
-          const info = (valuesByProvince || {})[name] || {};
+          const name = getRegionDisplayName(props);
+          const info = currentChoroValues[name] || {};
           const cases = Number(info.cases || 0);
           return {
             fillColor: info.risk_color || getChoroplethColor(cases, maxVal),
             weight: 1.2,
             opacity: 1,
-            color: "#ffffff",
-            fillOpacity: 0.65
+            color: info.hide_region_cases ? "#94a3b8" : "#ffffff",
+            fillOpacity: info.hide_region_cases
+              ? (info.trend_dir === "none" ? 0.20 : 0.40)
+              : (info.is_dasymetric ? 0.68 : 0.65)
           };
         },
         onEachFeature: function (feature, layer) {
           const props = (feature && feature.properties) || {};
-          const name = (props.ward ? (props.adm1_name1 || props.ward) : (props.district || props.adm1_name1)) || "Khu vực";
-          const info = (valuesByProvince || {})[name] || {};
+          const name = getRegionDisplayName(props);
+          const info = currentChoroValues[name] || {};
           const cases = Number(info.cases || 0);
-          const inc = Number(info.incidence_rate || 0).toFixed(2);
-          const predLine = info.predicted_cases != null
-            ? `<br/>Dự báo XGBoost: <b>${Number(info.predicted_cases).toFixed(1)} ca</b>`
-            : "";
-          layer.bindTooltip(`<b>${escapeHtml(name)}</b>: ${cases.toLocaleString()} ca (Suất mắc: ${inc})${predLine}`);
+
+          if (info.is_dasymetric) {
+            const rScore = Number(info.risk_score || 0).toFixed(0);
+            const rLbl = escapeHtml(info.risk_label || "");
+            const rangeLbl = escapeHtml(info.est_range_label || "");
+            const drv = info.drivers_text ? `<br/><small>Nguyên nhân: ${escapeHtml(info.drivers_text)}</small>` : "";
+            layer.bindTooltip(
+              `<b>${escapeHtml(name)}</b> · Nguy cơ <b>${rScore}/100 (${rLbl})</b><br/>` +
+              `Ước lượng: <b>${rangeLbl}</b> (phân bổ)${drv}`
+            );
+          } else if (info.hide_region_cases) {
+            const tBadge = escapeHtml(info.trend_badge || "Chưa ghi nhận điểm nóng");
+            const cmp = info.prev_label && info.trend_dir !== "none"
+              ? ` (${escapeHtml(info.ref_label || "")} so ${escapeHtml(info.prev_label)})`
+              : "";
+            layer.bindTooltip(`<b>${escapeHtml(name)}</b><br/>Điểm nóng: <b>${tBadge}</b>${cmp}`);
+          } else {
+            const inc = Number(info.incidence_rate || 0).toFixed(2);
+            const predLine = info.predicted_cases != null
+              ? `<br/>Dự báo XGBoost: <b>${Number(info.predicted_cases).toFixed(1)} ca</b>`
+              : "";
+            layer.bindTooltip(`<b>${escapeHtml(name)}</b>: ${cases.toLocaleString()} ca (Suất mắc: ${inc})${predLine}`);
+          }
+
           layer.on("click", function (e) {
             L.DomEvent.stopPropagation(e);
             const { lat, lng } = e.latlng;
-            openDraftPinOverlay(lat, lng);
+            const scan = countNearbyPinsAndHotspots(lat, lng);
+
+            const wrap = document.createElement("div");
+            wrap.className = "ward-popup-card";
+            const badgeColor = info.risk_color || "#0f766e";
+            const badgeLbl = info.risk_label || "Theo dõi";
+            let metricsHtml = "";
+            if (info.is_dasymetric) {
+              metricsHtml =
+                `<div><b>Điểm nguy cơ 2026:</b> ${Number(info.risk_score || 0).toFixed(0)}/100</div>` +
+                `<div><b>Ước lượng phân bổ:</b> ${escapeHtml(info.est_range_label || "—")}</div>` +
+                (info.drivers_text ? `<div style="font-size:11.5px;color:#475569;margin-top:2px;"><b>Yếu tố chính:</b> ${escapeHtml(info.drivers_text)}</div>` : "");
+            } else if (info.hide_region_cases) {
+              const tBadge = escapeHtml(info.trend_badge || "Chưa ghi nhận điểm nóng");
+              const cmp = info.prev_label && info.trend_dir !== "none"
+                ? `<div><b>Kỳ đối chiếu:</b> ${escapeHtml(info.ref_label || "")} so ${escapeHtml(info.prev_label)}</div>`
+                : "";
+              const fb = info.is_historical_fallback
+                ? `<div style="font-size:11px;color:#475569;margin-top:2px;"><i>Điểm nóng đối chiếu lịch sử cùng kỳ; tổng ca TP xem tại vòng tròn cam đỏ.</i></div>`
+                : "";
+              metricsHtml = `<div><b>Biến động điểm nóng:</b> ${tBadge}</div>` + cmp + fb;
+            } else {
+              const incVal = info.incidence_rate != null ? Number(info.incidence_rate).toFixed(2) : "—";
+              metricsHtml =
+                `<div><b>Số ca ghi nhận:</b> ${cases.toLocaleString()} ca · <b>Suất mắc:</b> ${incVal}</div>` +
+                (info.predicted_cases != null ? `<div><b>Dự báo XGBoost:</b> ${Number(info.predicted_cases).toFixed(1)} ca</div>` : "");
+            }
+            if (info.rain_mm != null || info.aedes_score != null) {
+              metricsHtml += `<div style="font-size:11.5px;color:#0369a1;margin-top:2px;">🌧️ Mưa ${Number(info.rain_mm || 0).toFixed(0)}mm · 🦟 Aedes ${Number(info.aedes_score || 0).toFixed(0)}/100</div>`;
+            }
+
+            wrap.innerHTML =
+              `<div class="ward-popup-hdr">` +
+              `<span class="ward-popup-title">${escapeHtml(name)}</span>` +
+              `<span class="ward-risk-pill" style="background:${escapeHtml(badgeColor)}">${escapeHtml(badgeLbl)}</span>` +
+              `</div>` +
+              `<div class="ward-popup-metrics">${metricsHtml}</div>` +
+              `<div class="ward-popup-actions"></div>`;
+
+            const actBox = wrap.querySelector(".ward-popup-actions");
+
+            const btnRadar = document.createElement("button");
+            btnRadar.type = "button";
+            btnRadar.className = "ward-act-btn primary";
+            btnRadar.textContent = "📡 Quét Radar 500m / 1km tại đây";
+            btnRadar.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              map.closePopup();
+              runSafetyRadar(lat, lng, name);
+            });
+
+            const btnAi = document.createElement("button");
+            btnAi.type = "button";
+            btnAi.className = "ward-act-btn ai";
+            btnAi.textContent = "✦ Tư vấn AI khu vực này";
+            btnAi.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              map.closePopup();
+              emitAskAiRegion(name, info, lat, lng, scan.pins500);
+            });
+
+            const btnPin = document.createElement("button");
+            btnPin.type = "button";
+            btnPin.className = "ward-act-btn";
+            btnPin.textContent = "📌 Ghim phản ánh tại đây";
+            btnPin.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              map.closePopup();
+              openDraftPinOverlay(lat, lng);
+              const areaEl = document.getElementById("pin-area");
+              if (areaEl) areaEl.value = name;
+            });
+
+            actBox.appendChild(btnRadar);
+            actBox.appendChild(btnAi);
+            actBox.appendChild(btnPin);
+
+            L.popup({ maxWidth: 320, autoPan: true })
+              .setLatLng(e.latlng)
+              .setContent(wrap)
+              .openOn(map);
           });
         }
       }).addTo(map);
@@ -1007,12 +2065,14 @@
         const targetZoom = userLoc.source === "ip" ? 14 : 16;
         map.flyTo([lat, lon], targetZoom, { duration: 0.9 });
         marker.openPopup();
+        runSafetyRadar(lat, lon, "Vị trí hiện tại của bạn");
       }
     }
 
     window.addEventListener("message", (event) => {
       if (!event.data || event.data.type !== "streamlit:render") return;
       const args = event.data.args || {};
+      lastArgs = args;
       const ok = ensureMap(
         args.center_lat || 10.7769,
         args.center_lon || 106.7009,
@@ -1031,11 +2091,33 @@
         setTimeout(() => map.invalidateSize(), 150);
       }
 
+      renderCaseHud2026(args.hud_summary);
+      renderHcmcTotalCircle(args.hcmc_case_circle);
       renderDataMarkers(args.markers);
-      const choroKey = (args.view_key || "") + "|" + (args.geojson_data && args.geojson_data.features ? args.geojson_data.features.length : 0) + "|" + Object.keys(args.choropleth_values || {}).length;
+      const chVals = args.choropleth_values || {};
+      const chKeys = Object.keys(chVals);
+      let sumCases = 0, sumRisk = 0, hasDasy = 0, hideCasesCnt = 0, trendSig = 0;
+      chKeys.forEach((k) => {
+        const it = chVals[k] || {};
+        sumCases += Number(it.cases || 0);
+        sumRisk += Number(it.risk_score || 0);
+        if (it.is_dasymetric) hasDasy = 1;
+        if (it.hide_region_cases) hideCasesCnt += 1;
+        trendSig += Number(it.trend_magnitude || 0);
+      });
+      const choroKey = [
+        args.view_key || "",
+        args.geojson_data && args.geojson_data.features ? args.geojson_data.features.length : 0,
+        chKeys.length,
+        sumCases,
+        sumRisk.toFixed(1),
+        hasDasy,
+        hideCasesCnt,
+        trendSig.toFixed(1)
+      ].join("|");
       if (choroKey !== lastChoroRenderKey) {
         lastChoroRenderKey = choroKey;
-        renderChoropleth(args.geojson_data, args.choropleth_values);
+        renderChoropleth(args.geojson_data, chVals);
       }
       renderSavedPins(args.pins);
       renderUserLocation(args.user_location, false);

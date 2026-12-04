@@ -1,9 +1,12 @@
-import pandas as pd
-import numpy as np
-import re
+import json
 import logging
+import re
+import unicodedata
 from datetime import datetime
 from pathlib import Path
+
+import numpy as np
+import pandas as pd
 
 try:
     from . import paths
@@ -50,6 +53,8 @@ MERGE_MAP = {
 }
 
 REQUIRED_COLUMNS = {'NgayVao', 'Diachi'}
+ADDRESSLESS_EXAM_COLUMNS = {'BenhAn_Id', 'NgayKham'}
+DEFAULT_ADDRESSLESS_PROVINCE = 'TP. Hồ Chí Minh'
 
 # ---------------------------------------------------------------------------
 # TỌA ĐỘ 34 TỈNH / THÀNH PHỐ
@@ -610,14 +615,72 @@ def generate_epidemic_clusters(df_cases_enriched: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(clusters)
 
 
+_DENGUE_TEXT_PATTERN = re.compile(r'sốt xuất huyết|sot xuat huyet|dengue|a90|a97', re.IGNORECASE)
+
+
+def _is_dengue_diagnosis_series(series: pd.Series) -> pd.Series:
+    """Chuẩn hóa Unicode NFC trước khi lọc chẩn đoán sốt xuất huyết."""
+    return series.fillna('').astype(str).apply(
+        lambda val: bool(_DENGUE_TEXT_PATTERN.search(unicodedata.normalize('NFC', val)))
+    )
+
+
+def _process_addressless_frame(df: pd.DataFrame) -> pd.DataFrame:
+    """Chuẩn hóa bảng lượt khám không có địa chỉ (chứa BenhAn_Id, NgayKham, DinhBenh)."""
+    work = df.copy()
+    work = work.dropna(subset=['BenhAn_Id', 'NgayKham']).copy()
+    work['date'] = pd.to_datetime(work['NgayKham'], errors='coerce')
+    work = work.dropna(subset=['date']).copy()
+    if work.empty:
+        return pd.DataFrame()
+
+    if 'DinhBenh' in work.columns:
+        work = work[_is_dengue_diagnosis_series(work['DinhBenh'])].copy()
+    if work.empty:
+        return pd.DataFrame()
+
+    keep_cols = [c for c in ('BenhAn_Id', 'KhamBenh_Id', 'date') if c in work.columns]
+    return work[keep_cols].copy()
+
+
+def _detect_partial_months(addressless_df: pd.DataFrame) -> list:
+    """Phát hiện tháng cuối cùng chưa đủ ngày nhập liệu để quy đổi lag dự báo."""
+    if addressless_df.empty:
+        return []
+
+    partial_months = []
+    for prov, grp in addressless_df.groupby('province'):
+        ym = grp['date'].dt.to_period('M')
+        latest_ym = ym.max()
+        latest_grp = grp[ym == latest_ym]
+        if latest_grp.empty:
+            continue
+        observed_days = int(latest_grp['date'].dt.day.max())
+        days_in_month = int(latest_grp['date'].dt.days_in_month.iloc[0])
+        actual_cases = int(len(latest_grp))
+        if observed_days > 0 and observed_days <= days_in_month - 3 and actual_cases >= 20:
+            prorated_cases = int(round(actual_cases * days_in_month / observed_days))
+            partial_months.append({
+                'province': str(prov),
+                'year': int(latest_ym.year),
+                'month': int(latest_ym.month),
+                'observed_days': observed_days,
+                'days_in_month': days_in_month,
+                'actual_cases': actual_cases,
+                'prorated_cases': prorated_cases,
+                'max_date': latest_grp['date'].max().strftime('%Y-%m-%d'),
+            })
+    return partial_months
+
+
 # ---------------------------------------------------------------------------
 # CORE DATA PROCESSING FUNCTION
 # ---------------------------------------------------------------------------
 def process_patient_data(source_path_or_dir):
     """
     Đọc và xử lý dữ liệu bệnh nhân từ 1 file, nhiều file hoặc thư mục.
-    Bóc tách cấu trúc đa tầng: Phố > Phường > Quận > Tỉnh/Thành phố.
-    Tạo các bảng tổng hợp và dữ liệu khoanh vùng dịch tễ.
+    Hỗ trợ đồng thời dữ liệu có địa chỉ (bóc tách Phố > Phường > Quận > Tỉnh/Thành phố)
+    và dữ liệu lượt khám mới không có trường địa chỉ (BenhAn_Id, NgayKham, DinhBenh).
     """
     target_files = []
     if isinstance(source_path_or_dir, (list, tuple)):
@@ -634,7 +697,8 @@ def process_patient_data(source_path_or_dir):
         return pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
 
     logger.info(f"Loading patient data from {len(target_files)} file(s)...")
-    all_cases = []
+    addressed_cases = []
+    addressless_cases = []
 
     for file_path in target_files:
         logger.info(f"  Reading: {file_path.name}...")
@@ -647,106 +711,143 @@ def process_patient_data(source_path_or_dir):
                 continue
         else:
             try:
-                xls = pd.ExcelFile(file_path)
-                sheets_data = []
-                for s in xls.sheet_names:
-                    if s.lower().startswith("ma icd"):
-                        continue
-                    sheets_data.append((s, pd.read_excel(file_path, sheet_name=s)))
+                with pd.ExcelFile(file_path) as xls:
+                    sheets_data = []
+                    for s in xls.sheet_names:
+                        if s.lower().startswith("ma icd"):
+                            continue
+                        sheets_data.append((s, pd.read_excel(xls, sheet_name=s)))
             except Exception as e:
                 logger.warning(f"  Error reading Excel {file_path}: {e}")
                 continue
 
         for sheet_name, df in sheets_data:
-            missing = REQUIRED_COLUMNS - set(df.columns)
-            if missing:
+            cols = set(df.columns)
+            missing = REQUIRED_COLUMNS - cols
+            if not missing:
+                col_map = {
+                    'NgayVao': 'date',
+                    'NgayRa': 'discharge_date',
+                    'Diachi': 'address',
+                    'NamSinh': 'birth_year',
+                    'Maicd': 'icd_code',
+                    'TenBenhNhan': 'patient_name'
+                }
+                df = df.rename(columns=col_map)
+                df = df.dropna(subset=['date'])
+                df['date'] = pd.to_datetime(df['date'], errors='coerce')
+                df = df.dropna(subset=['date'])
+
+                # Lọc mã ICD SXH
+                combined_tag = f"{file_path.stem} {sheet_name}".lower()
+                is_dedicated_dengue = any(k in combined_tag for k in ['xuất huyết', 'xuat huyet', 'data'])
+                if not is_dedicated_dengue and 'icd_code' in df.columns:
+                    df['icd_code'] = df['icd_code'].astype(str)
+                    df = df[df['icd_code'].str.contains('A90|A97', na=False)]
+
+                addressed_cases.append(df)
+            elif ADDRESSLESS_EXAM_COLUMNS.issubset(cols):
+                cleaned_al = _process_addressless_frame(df)
+                if not cleaned_al.empty:
+                    addressless_cases.append(cleaned_al)
+                    logger.info(
+                        f"  Loaded {len(cleaned_al)} addressless exam rows from '{file_path.name}' ({sheet_name})."
+                    )
+            else:
                 logger.warning(
                     f"File '{file_path.name}' Sheet '{sheet_name}' is missing expected column(s) {missing} - skipping."
                 )
-                continue
 
-            col_map = {
-                'NgayVao': 'date',
-                'NgayRa': 'discharge_date',
-                'Diachi': 'address',
-                'NamSinh': 'birth_year',
-                'Maicd': 'icd_code',
-                'TenBenhNhan': 'patient_name'
-            }
-            df = df.rename(columns=col_map)
-            df = df.dropna(subset=['date'])
-            df['date'] = pd.to_datetime(df['date'], errors='coerce')
-            df = df.dropna(subset=['date'])
-
-            # Lọc mã ICD SXH
-            combined_tag = f"{file_path.stem} {sheet_name}".lower()
-            is_dedicated_dengue = any(k in combined_tag for k in ['xuất huyết', 'xuat huyet', 'data'])
-            if not is_dedicated_dengue and 'icd_code' in df.columns:
-                df['icd_code'] = df['icd_code'].astype(str)
-                df = df[df['icd_code'].str.contains('A90|A97', na=False)]
-
-            all_cases.append(df)
-
-    if not all_cases:
+    if not addressed_cases and not addressless_cases:
         return pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
 
-    combined_df = pd.concat(all_cases, ignore_index=True)
+    # Nhánh 1: Dữ liệu có địa chỉ đầy đủ (Phố > Phường > Quận > Tỉnh)
+    if addressed_cases:
+        combined_df = pd.concat(addressed_cases, ignore_index=True)
 
-    # Khử trùng lặp bệnh nhân đa file
-    dedup_cols = ['patient_name', 'birth_year', 'address', 'date']
-    avail_dedup = [c for c in dedup_cols if c in combined_df.columns]
-    if avail_dedup:
-        initial_len = len(combined_df)
-        combined_df = combined_df.drop_duplicates(subset=avail_dedup)
-        logger.info(f"Deduplication complete: {initial_len} -> {len(combined_df)} unique patient records.")
+        # Khử trùng lặp bệnh nhân đa file
+        dedup_cols = ['patient_name', 'birth_year', 'address', 'date']
+        avail_dedup = [c for c in dedup_cols if c in combined_df.columns]
+        if avail_dedup:
+            initial_len = len(combined_df)
+            combined_df = combined_df.drop_duplicates(subset=avail_dedup)
+            logger.info(f"Deduplication complete: {initial_len} -> {len(combined_df)} unique patient records.")
 
-    # -----------------------------------------------------------------------
-    # BÓC TÁCH HIERARCHY: PHỐ > PHƯỜNG > QUẬN > TỈNH/THÀNH PHỐ + TỌA ĐỘ
-    # -----------------------------------------------------------------------
-    parsed_info = combined_df['address'].apply(parse_hierarchical_address).tolist()
-    parsed_df = pd.DataFrame(parsed_info)
+        # BÓC TÁCH HIERARCHY: PHỐ > PHƯỜNG > QUẬN > TỈNH/THÀNH PHỐ + TỌA ĐỘ
+        parsed_info = combined_df['address'].apply(parse_hierarchical_address).tolist()
+        parsed_df = pd.DataFrame(parsed_info)
 
-    combined_df['province'] = parsed_df['province']
-    combined_df['district'] = parsed_df['district']
-    combined_df['ward'] = parsed_df['ward']
-    combined_df['street'] = parsed_df['street']
-    combined_df['lat'] = parsed_df['lat']
-    combined_df['lon'] = parsed_df['lon']
-    combined_df['geo_level'] = parsed_df['geo_level']
+        combined_df['province'] = parsed_df['province']
+        combined_df['district'] = parsed_df['district']
+        combined_df['ward'] = parsed_df['ward']
+        combined_df['street'] = parsed_df['street']
+        combined_df['lat'] = parsed_df['lat']
+        combined_df['lon'] = parsed_df['lon']
+        combined_df['geo_level'] = parsed_df['geo_level']
 
-    # Bỏ qua dòng không xác định được Tỉnh
-    combined_df = combined_df.dropna(subset=['province'])
-    combined_df = combined_df[combined_df['province'] != 'Chưa xác định']
+        # Bỏ qua dòng không xác định được Tỉnh
+        combined_df = combined_df.dropna(subset=['province'])
+        combined_df = combined_df[combined_df['province'] != 'Chưa xác định']
 
-    # 1. Tổng hợp cấp Tỉnh / Thành phố
-    combined_df_prov = combined_df.copy()
-    combined_df_prov.set_index('date', inplace=True)
-    agg_prov = combined_df_prov.groupby(['province', pd.Grouper(freq='ME')]).size().reset_index(name='cases')
+        # 2. Tổng hợp cấp Quận / Huyện
+        combined_df_dist = combined_df.copy()
+        combined_df_dist.set_index('date', inplace=True)
+        agg_dist = combined_df_dist.groupby(['province', 'district', pd.Grouper(freq='ME')]).size().reset_index(name='cases')
 
-    # 2. Tổng hợp cấp Quận / Huyện
-    combined_df_dist = combined_df.copy()
-    combined_df_dist.set_index('date', inplace=True)
-    agg_dist = combined_df_dist.groupby(['province', 'district', pd.Grouper(freq='ME')]).size().reset_index(name='cases')
-
-    # 3. Tổng hợp cấp Phường / Xã
-    combined_df_ward = combined_df.copy()
-    combined_df_ward.set_index('date', inplace=True)
-    agg_ward = combined_df_ward.groupby(
-        ['province', 'district', 'ward', 'lat', 'lon', pd.Grouper(freq='ME')]
-    ).size().reset_index(name='cases')
-
-    # 4. Tổng hợp cấp Tuyến Phố / Điểm Nóng
-    combined_df_street = combined_df[combined_df['street'] != 'Chưa rõ'].copy()
-    if not combined_df_street.empty:
-        combined_df_street.set_index('date', inplace=True)
-        agg_street = combined_df_street.groupby(
-            ['province', 'district', 'ward', 'street', 'lat', 'lon', pd.Grouper(freq='ME')]
+        # 3. Tổng hợp cấp Phường / Xã
+        combined_df_ward = combined_df.copy()
+        combined_df_ward.set_index('date', inplace=True)
+        agg_ward = combined_df_ward.groupby(
+            ['province', 'district', 'ward', 'lat', 'lon', pd.Grouper(freq='ME')]
         ).size().reset_index(name='cases')
-    else:
-        agg_street = pd.DataFrame()
 
-    # 5. Sinh Cụm Dịch & Khoanh Vùng Nhiễm Bệnh
-    clusters_df = generate_epidemic_clusters(combined_df)
+        # 4. Tổng hợp cấp Tuyến Phố / Điểm Nóng
+        combined_df_street = combined_df[combined_df['street'] != 'Chưa rõ'].copy()
+        if not combined_df_street.empty:
+            combined_df_street.set_index('date', inplace=True)
+            agg_street = combined_df_street.groupby(
+                ['province', 'district', 'ward', 'street', 'lat', 'lon', pd.Grouper(freq='ME')]
+            ).size().reset_index(name='cases')
+        else:
+            agg_street = pd.DataFrame()
+
+        # 5. Sinh Cụm Dịch & Khoanh Vùng Nhiễm Bệnh
+        clusters_df = generate_epidemic_clusters(combined_df)
+    else:
+        combined_df = pd.DataFrame(columns=['province', 'date'])
+        agg_dist = pd.DataFrame()
+        agg_ward = pd.DataFrame()
+        agg_street = pd.DataFrame()
+        clusters_df = pd.DataFrame()
+
+    # Nhánh 2: Dữ liệu lượt khám không có địa chỉ -> gom theo BenhAn_Id, gán TP. Hồ Chí Minh
+    partial_months = []
+    if addressless_cases:
+        addressless_df = pd.concat(addressless_cases, ignore_index=True)
+        sort_cols = ['date', 'KhamBenh_Id'] if 'KhamBenh_Id' in addressless_df.columns else ['date']
+        addressless_df = addressless_df.sort_values(sort_cols).reset_index(drop=True)
+        initial_al = len(addressless_df)
+        addressless_df = addressless_df.drop_duplicates(subset=['BenhAn_Id'], keep='first').copy()
+        logger.info(f"Addressless deduplication (BenhAn_Id): {initial_al} -> {len(addressless_df)} unique records.")
+        addressless_df['province'] = DEFAULT_ADDRESSLESS_PROVINCE
+        partial_months = _detect_partial_months(addressless_df)
+    else:
+        addressless_df = pd.DataFrame(columns=['province', 'date'])
+
+    # 1. Tổng hợp cấp Tỉnh / Thành phố (kết hợp cả dữ liệu có địa chỉ và không có địa chỉ)
+    prov_frames = []
+    if not combined_df.empty:
+        prov_frames.append(combined_df[['province', 'date']])
+    if not addressless_df.empty:
+        prov_frames.append(addressless_df[['province', 'date']])
+
+    if not prov_frames:
+        return pd.DataFrame(), agg_dist, agg_ward, agg_street, clusters_df
+
+    prov_combined = pd.concat(prov_frames, ignore_index=True)
+    prov_combined.set_index('date', inplace=True)
+    agg_prov = prov_combined.groupby(['province', pd.Grouper(freq='ME')]).size().reset_index(name='cases')
+    agg_prov.attrs['partial_months'] = partial_months
 
     return agg_prov, agg_dist, agg_ward, agg_street, clusters_df
 
@@ -826,13 +927,24 @@ def load_and_process_new_data(patient_file, pop_file):
         return cases_df
 
     # 1. Tỉnh
+    partial_months = cases_df.attrs.get('partial_months', [])
     merged = pd.merge(cases_df, pop_df, on='province', how='left')
     merged['incidence_rate'] = (merged['cases'] / merged['population']) * 100000
     merged['incidence_rate'] = merged['incidence_rate'].fillna(0)
     merged['year'] = merged['date'].dt.year
     merged['month'] = merged['date'].dt.month
+    merged.attrs['partial_months'] = partial_months
 
     paths.PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
+    partial_path = paths.PROCESSED_DIR / "partial_months.json"
+    try:
+        partial_path.write_text(
+            json.dumps(partial_months, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        logger.info(f"Saved partial months metadata ({len(partial_months)}) to {partial_path}")
+    except Exception as exc:
+        logger.warning(f"Could not save partial_months.json: {exc}")
 
     # 2. Quận / Huyện
     if not dist_df.empty:

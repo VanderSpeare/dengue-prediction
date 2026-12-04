@@ -1,0 +1,12 @@
+[
+  {
+    "province": "TP. Hồ Chí Minh",
+    "year": 2026,
+    "month": 11,
+    "observed_days": 19,
+    "days_in_month": 30,
+    "actual_cases": 598,
+    "prorated_cases": 944,
+    "max_date": "2026-11-19"
+  }
+]

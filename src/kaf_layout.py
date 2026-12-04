@@ -373,3 +373,39 @@ def build_kaf_page() -> dict:
         _footer(c)
 
     return sec
+
+
+def render_section_header(num: str, title: str, subtitle: str, anchor: str = "") -> None:
+    """Render numbered high-contrast section heading with optional anchor."""
+    _md(_h("dw_section_head", num=num, title=title, subtitle=subtitle, anchor=anchor))
+
+
+def build_redesigned_page(view_mode: str = "public") -> dict:
+    """Build clean, elderly-friendly & responsive page containers without legacy video/marquee clutter."""
+    _model_css()
+
+    # Keep only mobile emergency fixed 115 bar in citizen view
+    if view_mode == "public":
+        _md(_h("dw_mobile_115"))
+
+    if view_mode in ("hcdc_login", "hcdc_portal"):
+        return {
+            "navbar": st.container(key="top_navbar_shell"),
+            "hcdc_main": st.container(key="sec_hcdc_main"),
+            "footer": st.container(key="sec_redesigned_footer"),
+            # Compatibility placeholders if any helper probes legacy keys
+            "surveillance": st.container(),
+            "forecast": st.container(),
+            "assistant": st.container(),
+        }
+
+    return {
+        "navbar": st.container(key="top_navbar_shell"),
+        "hero": st.container(key="sec_redesigned_hero"),
+        "actions": st.container(key="sec_redesigned_actions"),
+        "surveillance": st.container(key="sec_surveillance"),
+        "forecast": st.container(key="sec_forecast"),
+        "assistant": st.container(key="sec_ai"),
+        "handbook": st.container(key="sec_handbook"),
+        "footer": st.container(key="sec_redesigned_footer"),
+    }

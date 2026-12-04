@@ -1,0 +1,643 @@
+================================================================================
+TÀI LIỆU HƯỚNG DẪN ĐỌC HIỂU NOTEBOOK DỰ BÁO SỐT XUẤT HUYẾT TP.HCM 
+File gốc được giải thích: notebooks/xgboost_dengue_experiment.ipynb
+File kết quả đầu ra    : data/processed/hcmc_experiment_v2_summary.json
+================================================================================
+
+Mục tiêu của tài liệu này:
+Nếu bạn đang học lớp 12 và mới làm quen với Python, tài liệu này sẽ dẫn bạn đi
+qua TỪNG KHUNG (cell) của notebook từ trên xuống dưới:
+  - Khung đó làm nhiệm vụ gì?
+  - Gọi những thư viện, hàm và file dữ liệu nào?
+  - Dữ liệu thay đổi hình dạng (số dòng, số cột) ra sao xuyên suốt đường ống?
+  - Các công thức toán học và thuật ngữ AI/Học máy được hiểu bằng tiếng Việt
+    đời thường như thế nào?
+
+
+================================================================================
+PHẦN 1 — TOÀN CẢNH BỨC TRANH & HÀNH TRÌNH DỮ LIỆU (DATA PIPELINE MAP)
+================================================================================
+
+1.1. Bài toán notebook này giải quyết là gì?
+--------------------------------------------
+Notebook này dự báo tổng số ca mắc bệnh Sốt xuất huyết (SXH) tại TP.HCM cho
+3 tháng tiếp theo: 12/2026, 01/2027 và 02/2027.
+
+Thay vì chỉ nhìn mỗi số ca bệnh quá khứ rồi đoán mò, notebook kết hợp cả
+4 NGUỒN DỮ LIỆU (đúng theo khung khoa học của bài báo Hussain, Khan & Arsalan,
+2023):
+  [1] Dịch tễ (số ca bệnh HCDC ghi nhận theo tuần/tháng)
+  [2] Dân số & Mật độ dân số (tách rõ trước và sau sáp nhập 1/7/2025)
+  [3] Khí hậu nhiều trạm đo (mưa, ngày mưa to, nhiệt độ, độ ẩm từ 13 -> 28 trạm)
+  [4] GIS Bản đồ ngập lụt & Triều cường (20 điểm ngập trọng yếu của TP.HCM)
+
+1.2. Bản đồ hành trình dữ liệu (từ file thô -> bảng train -> dự báo):
+----------------------------------------------------------------------
+
+  (A) 5 FILE DỮ LIỆU ĐẦU VÀO:
+      1. sot_xuat_huyet_tphcm_tuan_thang_gop_2023_2026.xlsx  --> Số ca tuần/tháng HCDC
+      2. vnm_admpop_adm1_2024.csv                            --> Dân số 2024 từng tỉnh cũ
+      3. population_density_3years.csv                       --> Dân số, diện tích 2023-2025
+      4. hcmc_station_rain_multisource.csv                   --> Khí hậu 28 trạm (01/2024-11/2026)
+      5. hcmc_flood_zones.geojson                            --> Tọa độ & ngưỡng ngập 20 vùng
+
+                 |
+                 v  [Pha 2: Loại bỏ năm 2023 & Kiểm kê]
+  (B) Bảng monthly_df: 35 tháng (01/2024 -> 11/2026)
+      - Đã lọc bỏ hoàn toàn năm 2023 ngay khi đọc file (do toàn bộ đều suy diễn)
+      - 24 tháng có số liệu thật
+      - 11 tháng bị thiếu số liệu tổng tháng (cần suy diễn)
+
+                 |
+                 v  [Pha 3: Suy diễn % MoM + Chuẩn hóa dân số]
+  (C) Bảng ts_df: đủ 35 tháng (01/2024 -> 11/2026, 0 còn NaN)
+      - Gắn population (dân số) & pop_density (mật độ) theo mốc 1/7/2025
+      - Quy về tỷ suất inc_pw = số ca/tuần trên mỗi 100.000 dân
+      - Lấy logarit: y_log_inc = ln(inc_pw)
+
+                 |
+                 v  [Pha 4: Ghép khí hậu 28 trạm & GIS (01/2024 - 11/2026)]
+  (D) Bảng model_df: 35 tháng đồng nhất (có đủ dữ liệu khí hậu 28 trạm)
+      - Ghép mưa, ngày mưa to, chỉ số muỗi aedes_score, độ ngập flood_risk
+      - Tạo 10 cột đầu vào (FEATURES) dùng giá trị quá khứ (lag 1, lag 2)
+      - Mất 2 tháng đầu (01-02/2024) do chưa đủ lag 2  ---> còn 33 tháng
+      - Loại riêng 06/2025 (tháng nửa cũ nửa mới)        ---> còn df_clean = 32 dòng
+
+                 |
+                 v  [Tách tập Huấn luyện & Kiểm tra]
+  (E) Tách 11/2026 ra (vì mới có 3/4 tuần thật) ---> df_eval = 31 dòng
+      - train_df = 28 dòng (03/2024 -> 07/2026, trừ 06/2025; có 18 tháng thật)
+      - test_df  =  3 dòng (08/2026, 09/2026, 10/2026 - 100% số liệu thật)
+
+                 |
+                 v  [Pha 5: Đấu 6 mô hình + Giải thích XAI]
+  (F) So sánh 6 mô hình trên Expanding CV (6 vòng) + Holdout (3 tháng)
+      - Quán quân: MLPRegressor (Combined MAPE = 14.52%, Holdout MAPE = 2.90%)
+      - Huấn luyện lại trên toàn bộ df_clean (32 dòng)
+      - Dùng TreeSHAP / LinearSHAP / Permutation Importance để "soi" lý do dự báo
+
+                 |
+                 v  [Pha 6: Dự báo đệ quy & Xuất báo cáo]
+  (G) Dự báo nối tiếp 3 tháng: 12/2026 (7,377 ca) -> 01/2027 (5,075 ca) -> 02/2027 (3,708 ca)
+      - Gắn mức cảnh báo dịch 4 cấp & xuất file hcmc_experiment_v2_summary.json
+
+
+================================================================================
+PHẦN 2 — GIẢI THÍCH CHI TIẾT TỪNG KHUNG (CELL) TRONG NOTEBOOK
+================================================================================
+
+--------------------------------------------------------------------------------
+KHUNG 0 [Cell Markdown: nb-header] — Trang bìa & Mục tiêu dự án
+--------------------------------------------------------------------------------
+- Chức năng: Giới thiệu đề bài, 4 nguồn dữ liệu theo bài báo Hussain và cộng sự
+  (2023), và tóm tắt lộ trình 6 pha của notebook để người đọc nắm ý trước khi
+  đọc code.
+- Lưu ý: Cell Markdown chỉ là văn bản trình bày, không chạy lệnh Python.
+
+
+--------------------------------------------------------------------------------
+PHA 1 — KHAI BÁO THƯ VIỆN, ĐƯỜNG DẪN & HÀM ĐỘC LẬP
+(Gồm cell tiêu đề p1-md và cell code p1-setup)
+--------------------------------------------------------------------------------
+1. Chức năng chính:
+   Chuẩn bị "hộp đồ nghề" (thư viện, đường dẫn file, hằng số cố định) và viết sẵn
+   các hàm tính toán dùng chung cho toàn bộ notebook.
+
+2. Công cụ / Thư viện được dùng:
+   - Thư viện chuẩn Python: datetime (xử lý ngày tháng), json (đọc/ghi file JSON),
+     math (toán học sin, cos, căn bậc hai), pathlib.Path (xử lý đường dẫn file).
+   - Xử lý bảng & tính toán: pandas (bảng DataFrame như Excel), numpy (tính toán
+     mảng số học), openpyxl (đọc file .xlsx).
+   - Vẽ biểu đồ: plotly.graph_objects & make_subplots (biểu đồ tương tác).
+   - Học máy: xgboost (XGBRegressor) và scikit-learn (Ridge, RandomForestRegressor,
+     SVR, MLPRegressor, StandardScaler, Pipeline, permutation_importance, các
+     thước đo MAE, RMSE, R2).
+
+3. Gọi và kiểm tra dữ liệu ra sao?
+   - Tự tìm thư mục gốc dự án PROJECT_ROOT chứa file Excel gốc.
+   - Khai báo 5 đường dẫn file đầu vào và 1 đường dẫn file JSON đầu ra.
+   - Dùng vòng lặp `assert req_path.exists()` để kiểm tra chắc chắn cả 5 file đều
+     tồn tại; nếu thiếu dù chỉ 1 file, code dừng ngay và báo tên file bị thiếu.
+   - Khai báo tập hợp các vùng/quận chỉ thuộc TP.HCM mới sau sáp nhập 1/7/2025:
+     `NEW_ONLY_SUBREGIONS` (3 vùng ở Bình Dương và Bà Rịa - Vũng Tàu) và
+     `NEW_ONLY_DISTRICTS` (9 thành phố/thị xã/huyện mới nhập vào).
+
+4. Giải thích phương pháp & từng hàm tự viết (kiểu lớp 12):
+   - `count_iso_weeks(year, month)`:
+     Một tháng có thể có 4 hoặc 5 tuần tùy năm! Theo chuẩn quốc tế ISO, mỗi tuần
+     (Thứ 2 -> Chủ Nhật) thuộc về tháng nào chứa ngày Thứ Năm của tuần đó. Hàm
+     này đếm xem tháng đó có bao nhiêu ngày Thứ Năm (weekday() == 3). Nhờ đó
+     ta biết tháng 12/2026 có tới 5 tuần, còn 01/2027 và 02/2027 có 4 tuần.
+   - `haversine_km(lat1, lon1, lat2, lon2)`:
+     Vì Trái Đất hình cầu chứ không phẳng như tờ giấy, hàm này tính khoảng cách
+     "đường chim bay" (theo km) giữa hai điểm có vĩ độ (lat) và kinh độ (lon).
+   - `_clamp01(x)`:
+     "Kẹp" một số bất kỳ vào đoạn [0, 1] (nhỏ hơn 0 thì lấy 0, lớn hơn 1 thì lấy 1).
+   - `aedes_score(temp_c, humidity_pct, rain_mm)`:
+     Tính điểm thuận lợi cho muỗi vằn Aedes sinh sản (thang 0 -> 100 điểm):
+       + Nhiệt độ (chiếm 40%): tốt nhất là 26-30°C (1.0 điểm), lạnh <=20°C hoặc
+         nóng >=36°C thì muỗi kém hoạt động (0 điểm).
+       + Độ ẩm (chiếm 30%): từ 60% trở xuống là 0, từ 80% trở lên là 1.
+       + Lượng mưa (chiếm 30%): 0 mm là 0, từ 200 mm/tháng trở lên là 1 (nhiều
+         vũng nước đọng cho lăng quăng).
+   - `seasonal_tide_factor(month)`:
+     Tra bảng hệ số triều cường theo 12 tháng của TP.HCM (thấp vào mùa khô
+     T3-T5 khoảng 0.40-0.44, dâng đỉnh vào T10-T11 lên tới 0.98).
+   - `idw_interpolate(lat, lon, stations, value_key, power=2.4)`:
+     Nội suy nghịch đảo khoảng cách (IDW). Hãy tưởng tượng bạn đứng ở một ngã tư
+     bị ngập nhưng ở đó không có máy đo mưa; bạn nhìn 28 trạm đo mưa xung quanh:
+     trạm nào càng gần bạn thì "tiếng nói" (trọng số) của nó càng lớn, trạm càng
+     xa thì trọng số giảm nhanh theo lũy thừa khoảng cách (d^2.4).
+   - `compute_flood_zone_status(...)`:
+     Tính điểm nguy cơ ngập (5 -> 100 điểm) của từng điểm ngập bằng cách kết hợp
+     3 thứ: lượng mưa vừa nội suy tới điểm đó + triều cường theo tháng + độ cao
+     nền đất (`elevation_m`, đất càng thấp càng dễ ngập).
+   - `compute_smape(y_true, y_pred)`:
+     Tính sai số phần trăm đối xứng (%). Khác với MAPE chia cho giá trị thật,
+     sMAPE chia cho trung bình của (giá trị thật + giá trị đoán) để tránh sai số
+     bị thổi phồng quá mức khi số ca thật nhỏ.
+
+5. Kết quả thực tế khung này in ra:
+   - Xác nhận phiên bản: `XGBoost 3.4.1 | Sklearn 1.9.0 | Pandas 2.2.3 | NumPy 2.5.3`
+   - Số tuần ISO dự báo: `12/2026: 5w, 01/2027: 4w, 02/2027: 4w`
+
+
+--------------------------------------------------------------------------------
+PHA 2 — ĐỌC & KIỂM KÊ DỮ LIỆU GỐC HCDC (2024–2026)
+(Gồm cell tiêu đề p2-md và cell code p2-load-audit)
+--------------------------------------------------------------------------------
+1. Chức năng chính:
+   Mở file Excel dịch tễ của HCDC, loại bỏ hoàn toàn năm 2023 ngay từ khâu nạp
+   (`year >= START_YEAR`, do năm 2023 không có tổng tháng thật và chỉ là suy diễn),
+   tách dữ liệu 2024–2026 thành 3 bảng gọn gàng (tuần, tháng, năm) và đếm xem
+   những tháng nào có đủ số liệu thật, những tháng nào đang bị trống.
+
+2. Công cụ / Thư viện được dùng:
+   `openpyxl.load_workbook(..., data_only=True)` và `pandas.DataFrame`.
+   (Tham số `data_only=True` bảo openpyxl lấy kết quả con số đã tính sẵn trong
+   ô Excel, thay vì lấy chuỗi công thức `=SUM(...)`).
+
+3. Gọi và biến đổi dữ liệu ra sao?
+   - Đọc sheet `"Sốt xuất huyết TP.HCM"` từ file Excel.
+   - Tự dò 20 dòng đầu tìm dòng tiêu đề chứa chữ `"Năm"` và `"TỔNG CA THÁNG"`.
+   - Đọc các dòng bên dưới cho tới khi gặp `"GHI CHÚ"` -> lưu thành `raw_df`.
+   - Lọc từ `raw_df` ra 3 bảng và giữ chỉ các dòng `year >= 2024`:
+     + `weekly_df`: các dòng có cột `"Tuần"` là số (Tuần 1, 2, 3...).
+     + `monthly_df`: các dòng có `"Tuần"` bắt đầu bằng `"TỔNG THÁNG"`, chứa số
+       ca quan sát thật `obs_cases` và mốc tích lũy `cum_end`.
+     + `annual_df`: các dòng `"TỔNG CẢ NĂM"`.
+   - Gộp số tuần trong tháng (`n_weeks`) từ `weekly_df` vào `monthly_df`.
+   - Chạy `assert`: xác nhận không còn dữ liệu năm 2023, đúng 35 tháng
+     (01/2024–11/2026), có đúng 24 tháng đủ số liệu thật và 11 tháng trống (`NaN`).
+
+4. Giải thích phương pháp (kiểu lớp 12):
+   Trong file Excel gốc, bảng tuần, tổng tháng và tổng năm nằm xen kẽ nhau để
+   người đọc bằng mắt cho dễ, nhưng máy tính không học trên bảng lộn xộn đó
+   được. Do đó bước này giống như "nhặt đậu": loại năm 2023, tách riêng từng
+   loại dòng vào đúng khay (`weekly_df`, `monthly_df`, `annual_df`) và in ra
+   ma trận `piv_obs` (12 hàng là 12 tháng x 3 cột là 3 năm 2024–2026) để nhìn
+   phát biết ngay tháng nào bị khuyết.
+
+5. Kết quả thực tế khung này in ra:
+   - Năm 2024: 12 tháng, 7 tháng đủ số liệu, 5 tháng trống, mốc cuối 16,342 ca (cũ).
+   - Năm 2025: 12 tháng, 10 tháng đủ số liệu, 2 tháng trống, mốc cuối 69,386 ca (chuyển cũ -> mới).
+   - Năm 2026: 11 tháng (T1–T11), 7 tháng đủ số liệu, 4 tháng trống, mốc cuối 51,493 ca (mới).
+
+
+--------------------------------------------------------------------------------
+PHA 3 — SUY DIỄN THÁNG TRỐNG & CHUẨN HÓA TỶ SUẤT THEO DÂN SỐ
+(Gồm cell p3-md, cell code p3-mom-backtest và cell code p3-impute-pop)
+--------------------------------------------------------------------------------
+
+>>> KHUNG 3A [p3-mom-backtest]: Tính tốc độ tăng giảm theo tháng (% MoM) & Backtest
+1. Chức năng chính:
+   Tính xem trung bình mỗi tháng trong năm bệnh tăng hay giảm bao nhiêu phần trăm
+   so với tháng trước đó (`% MoM` - Month-over-Month), rồi thử che đi những tháng
+   đã biết kết quả để đo xem cách suy diễn này sai lệch bao nhiêu.
+
+2. Công cụ / Thư viện được dùng:
+   `pandas.DataFrame.pivot`, `.pct_change()`, `numpy.sqrt`, `numpy.mean`.
+
+3. Gọi và biến đổi dữ liệu ra sao?
+   - Tạo `clean_pw = piv_obs / piv_w`: chia tổng ca tháng cho số tuần ISO của
+     tháng đó để ra trung bình **ca mỗi tuần** (so sánh công bằng giữa tháng 4
+     tuần và tháng 5 tuần).
+   - Xử lý đặc biệt `06/2025`: tháng 6/2025 có 3 tuần đầu (W23–W25) chỉ tính
+     TP.HCM cũ, nhưng tuần cuối (W26) bị cộng thêm Bình Dương và BR-VT. Code lấy
+     trung bình riêng 3 tuần cũ (`old_06_2025_pw`) để không làm méo tỷ lệ tăng
+     trưởng mùa vụ.
+   - Tính `mom_pw = clean_pw.pct_change()` -> lấy trung bình `r_mean[mo]` và độ
+     lệch chuẩn `r_std[mo]` cho từng tháng 1..12.
+   - Chạy kiểm chứng che ẩn **Leave-One-Year-Out** trên `N = 14` tháng thật.
+
+4. Giải thích phương pháp (kiểu lớp 12):
+   Ví dụ muốn đoán tháng 7 thường tăng bao nhiêu % so với tháng 6, ta lấy các
+   năm đã biết số liệu thật để tính tỷ lệ tăng trung bình. Để chứng minh cách
+   này đáng tin trước khi dùng nó điền vào 11 ô trống, ta làm phép thử "tự thi":
+   che 1 tháng thật đi, dùng các năm còn lại đoán thử tháng đó rồi so với đáp án
+   thật. Đó gọi là **Leave-One-Year-Out Backtest**.
+
+5. Kết quả thực tế khung này in ra:
+   - Mùa khô (T1–T5) ca bệnh giảm đều mỗi tháng (-14.76% đến -35.64%); đầu mùa
+     mưa (T6–T7) tăng vọt (+42.14% ở T6 và +86.14% ở T7).
+   - Sai số kiểm chứng trên 14 tháng thật: `MAE = 844.0 ca`, `RMSE = 1,175.6 ca`,
+     `MAPE = 21.35%`, `Median APE = 17.53%`.
+
+>>> KHUNG 3B [p3-impute-pop]: Điền 11 tháng trống có ràng buộc & Chuẩn hóa Dân số
+1. Chức năng chính:
+   - Phần 1: Dùng `% MoM` + các mốc **số ca cộng dồn (tích lũy)** để điền khít
+     toàn bộ 11 tháng trống giai đoạn 2024–2026 kèm biên độ sai số `[Min, Max]`.
+   - Phần 2: Đọc dữ liệu dân số và diện tích trước/sau sáp nhập `1/7/2025` để đổi
+     số ca thô sang **tỷ suất mắc trên 100.000 dân/tuần (`inc_pw`)** và lấy
+     logarit `y_log_inc`.
+
+2. Công cụ / Thư viện được dùng:
+   `pandas.read_csv`, `numpy.log`, `make_subplots` + `go.Scatter` (Plotly).
+
+3. Gọi và biến đổi dữ liệu ra sao?
+   - Điền 5 khối tháng trống (`Khối 1`: T3–T5/2024; `Khối 2`: T6–T7/2024;
+     `Khối 3`: T7–T8/2025; `Khối 4`: T1–T3/2026; `Khối 5`: T11/2026 mới có 3/4
+     tuần thật là 6,689 ca nên cộng thêm tuần 48 thành 8,584.2 ca).
+   - Chạy `assert` bảo đảm tổng các tháng suy diễn khớp từng phẩy với mốc tích
+     lũy HCDC báo cáo -> ghép thành bảng `ts_df` (35 dòng, 0 ô trống).
+   - Đọc `vnm_admpop_adm1_2024.csv`: lấy dân số 2024 của TP.HCM cũ (`9,888,878`),
+     Bình Dương (`3,017,213`), BR-VT (`1,186,511`), cộng lại thành TP.HCM mới
+     (`14,092,602`).
+   - Đọc `population_density_3years.csv`: `assert` đối chiếu khớp số `14,092,602`,
+     lấy diện tích mới `NEW_AREA_KM2 = 6,780.43 km²`, tính tốc độ tăng dân số
+     hằng năm (tốc độ tăng trưởng 2024–2025): cũ = `1.48%/năm`, mới = `1.75%/năm`.
+   - Tạo hàm `get_population_and_density(year, is_merged)` trả về dân số và mật
+     độ cho từng tháng -> tạo các cột `is_merged`, `population`, `pop_density`,
+     `cases_pw_clean`, `inc_pw`, `y_log_inc`.
+
+4. Giải thích phương pháp (kiểu lớp 12):
+   - Tại sao điền tháng trống phải "ràng buộc tích lũy"?
+     Ví dụ cả quý 1/2026 (T1+T2+T3) tổng cộng có đúng 13,294 ca. Nếu đoán thô
+     từng tháng cộng lại ra 14,000 ca thì vô lý; nên ta nhân cả 3 tháng với hệ số
+     `13,294 / tổng_ước_lượng` để tổng 3 tháng khớp đúng 13,294 ca thực tế!
+   - Tại sao phải chia cho dân số (`inc_pw`) và lấy logarit (`ln`)?
+     Trước 1/7/2025 TP.HCM chỉ có ~10 triệu dân, sau sáp nhập tăng lên ~14.3
+     triệu dân (tăng +42.5% chỉ sau 1 đêm!). Chia số ca/tuần cho `(dân số /
+     100,000)` giúp đưa hai giai đoạn về cùng một thước đo "trung bình 10 vạn dân
+     có bao nhiêu người mắc bệnh mỗi tuần". Sau đó lấy `ln(inc_pw)` vì dịch bệnh
+     lây lan theo cấp số nhân (nhân đôi, nhân ba); hàm logarit biến đường cong
+     tăng vọt thành đường thẳng mượt hơn để mô hình dễ học và không bao giờ dự
+     báo ra số ca âm.
+
+5. Kết quả thực tế khung này in ra:
+   - Tháng 11/2026 được suy ra là `8,584.2 ca` (sai số `± 1,003.4 ca` hay `± 11.69%`).
+   - Dân số TP.HCM cũ 2024: `9,888,878` (diện tích `2,095 km²`, tăng `1.48%/năm`).
+   - Dân số TP.HCM mới 2024: `14,092,602` (diện tích `6,780.43 km²`, tăng `1.75%/năm`).
+   - Vẽ biểu đồ Plotly 1 gồm 2 tầng trên-dưới cho giai đoạn `01/2024–11/2026`.
+
+
+--------------------------------------------------------------------------------
+PHA 4 — KHÍ HẬU ĐA TRẠM (13->28), GIS NGẬP LỤT IDW & CHẨN ĐOÁN ĐẶC TRƯNG
+(Gồm cell p4-md, cell code p4-climate-gis-features và cell code p4-diagnostics)
+--------------------------------------------------------------------------------
+
+>>> KHUNG 4A [p4-climate-gis-features]: Ghép 28 trạm mưa, 20 vùng ngập & tạo 10 đặc trưng
+1. Chức năng chính:
+   Biến dữ liệu thời tiết từ 28 trạm và bản đồ 20 điểm ngập thành 10 con số đầu
+   vào sạch sẽ cho từng tháng `01/2024–11/2026`, rồi chia dữ liệu thành tập học
+   (`train_df`) và tập thi cuối kỳ (`test_df`).
+
+2. Công cụ / Thư viện được dùng:
+   `pandas.read_csv`, `json.load`, `numpy.dot`, các hàm ở Pha 1 (`haversine_km`,
+   `aedes_score`, `idw_interpolate`, `compute_flood_zone_status`, `seasonal_tide_factor`).
+
+3. Gọi và biến đổi dữ liệu ra sao?
+   - Đọc `hcmc_station_rain_multisource.csv` (`assert` đủ 28 trạm từ 01/2024–11/2026)
+     và `hcmc_flood_zones.geojson` (`assert` đủ 20 vùng ngập).
+   - Tách riêng 13 trạm TP.HCM cũ (`old_stations_meta`) và 28 trạm TP.HCM mới.
+   - `compute_station_weights(...)`: tìm trạm gần nhất cho từng quận/huyện rồi
+     cộng dân số quận đó vào trọng số của trạm (thêm 2% chia đều để không trạm
+     nào bị trọng số 0). Trước 1/7/2025 dùng `weights_old` (13 trạm), từ 1/7/2025
+     dùng `weights_new` (28 trạm).
+   - `aggregate_month_climate_gis(...)`: tính lượng mưa (`rain_w`), mưa ngày cực
+     đại (`max_daily_rain_w`), số ngày mưa lớn (`heavy_rain_days_w`), nhiệt độ
+     (`temp_w`), độ ẩm (`hum_w`), `aedes_score`, và nội suy IDW lượng mưa lên 20
+     vùng ngập để lấy điểm ngập trung bình `flood_risk`.
+   - Tính bảng khí hậu trung bình 12 tháng (`clim_28_monthly`) từ 28 trạm để làm
+     "thời tiết kỳ vọng" khi dự báo sang tháng 01 và 02/2027.
+   - Cắt dữ liệu từ `2024` trở đi (`model_df`: 35 tháng), tạo **10 cột FEATURES**
+     bằng `.shift(1)` (trễ 1 tháng) và `.shift(2)` (trễ 2 tháng) cùng `sin/cos(month)`.
+   - Đánh dấu `is_transition = 1` duy nhất cho `06/2025`, sau đó cắt ra:
+     `df_clean` (32 dòng) -> `df_eval` (31 dòng, bỏ 11/2026) -> `train_df` (28
+     dòng, có 18 tháng thật) & `test_df` (3 dòng thật T08–T10/2026).
+
+4. Giải thích phương pháp (kiểu lớp 12):
+   - Tại sao phải tính "trọng số dân số" cho 28 trạm mưa?
+     Cần Giờ rộng nhưng ít người, còn Chợ Lớn hay Thủ Đức rất đông dân. Nếu lấy
+     trung bình cộng 28 trạm ngang nhau thì cơn mưa ở rừng Cần Giờ ảnh hưởng ngang
+     cơn mưa ở khu dân cư chật hẹp — không hợp lý về dịch tễ! Vì vậy nơi nào
+     đông dân ở thì trạm đo ở đó chiếm tỷ trọng cao hơn.
+   - Tại sao mọi biến khí hậu và số ca trong `FEATURES` đều dùng `.shift(1)` hoặc
+     `.shift(2)` (độ trễ 1–2 tháng)?
+     Không thể dùng thời tiết của chính tháng 12 để dự báo tháng 12 (vì đầu tháng
+     12 ta chưa biết cuối tháng 12 mưa bao nhiêu — gọi là *rò rỉ tương lai / data
+     leakage*). Hơn nữa theo sinh học: hôm nay trời mưa tạo vũng nước -> 1-2 tuần
+     nở thành muỗi -> muỗi chích người -> ủ bệnh -> nhập viện; cả quá trình mất
+     khoảng 3 đến 8 tuần (tức độ trễ 1–2 tháng).
+   - Tại sao mã hóa tháng bằng `sin(2*pi*m/12)` và `cos(2*pi*m/12)`?
+     Vì tháng 12 và tháng 1 nằm ngay cạnh nhau trên vòng tròn năm, nhưng nếu ghi
+     số 12 và số 1 thì máy tính tưởng chúng cách xa nhau nhất (12 - 1 = 11). Biểu
+     diễn bằng tọa độ `(cos, sin)` trên đường tròn lượng giác lớp 10–11 giúp
+     tháng 12 đứng sát cạnh tháng 1!
+
+5. Kết quả thực tế khung này in ra:
+   - Top 5 trọng số 13 trạm cũ: Chợ Lớn (22.1%), Thủ Đức (13.1%), Tân Bình (11.9%),
+     Bình Chánh (8.5%), Gò Vấp (7.2%).
+   - Top 5 trọng số 28 trạm mới: Chợ Lớn (16.4%), Thủ Đức (9.8%), Tân Bình (8.8%),
+     Bình Chánh (6.3%), Thới An (5.4%).
+   - Dữ liệu sẵn sàng: `df_clean = 32` tháng, `train_df = 28` tháng (18 thật),
+     `test_df = 3` tháng thật.
+
+>>> KHUNG 4B [p4-diagnostics]: Kiểm định tương quan Spearman & Đa cộng tuyến VIF
+1. Chức năng chính:
+   "Khám sức khỏe" bộ 10 đặc trưng xem biến nào liên quan mật thiết với số ca bệnh
+   và các biến có bị trùng lặp thông tin quá mức với nhau không.
+
+2. Công cụ / Thư viện được dùng:
+   `pandas.DataFrame.corr(method="spearman")`, `numpy.linalg.lstsq` (hồi quy
+   tuyến tính bình phương tối thiểu để tính VIF), Plotly Heatmap + Bar.
+
+3. Gọi và biến đổi dữ liệu ra sao?
+   - Tính ma trận tương quan hạng Spearman giữa 10 biến `FEATURES` và `y_log_inc`.
+   - Chuẩn hóa 10 cột rồi lần lượt lấy từng cột làm biến bị phụ thuộc vào 9 cột
+     còn lại để tính `VIF = 1 / (1 - R²)`.
+
+4. Giải thích phương pháp (kiểu lớp 12):
+   - **Spearman (-1 đến +1)**: Đo xem khi biến X tăng thì số ca bệnh Y có xu hướng
+     cùng tăng (gần +1) hay cùng giảm (gần -1) không, kể cả khi mối quan hệ là
+     đường cong chứ không phải đường thẳng.
+   - **Đa cộng tuyến (VIF)**: Giả sử bạn đưa 2 người bạn thân luôn nói hệt nhau
+     vào cùng 1 cuộc họp: hồi quy sẽ bối rối không biết công lao thuộc về ai. Nếu
+     `VIF > 10`, biến đó đang có thông tin trùng lặp mạnh với các biến khác (ví
+     dụ ở TP.HCM, mùa mưa thì lượng mưa `rain`, điểm ngập `flood_risk`, và điểm
+     muỗi `aedes_score` đều tăng cùng lúc!).
+
+5. Kết quả thực tế khung này in ra:
+   - Tương quan mạnh nhất với `y_log_inc`: `log_inc_lag1 (0.904)`, `rain_lag2 (0.752)`,
+     `pop_density (-0.737)`, `flood_risk_lag1 (0.703)`.
+   - Chỉ số VIF cao nhất: `flood_risk_lag1 (47.58)`, `rain_lag1 (28.48)`,
+     `aedes_score_lag1 (22.13)`, `log_inc_lag2 (20.33)`, `log_inc_lag1 (18.43)`.
+
+
+--------------------------------------------------------------------------------
+PHA 5 — BENCHMARK 6 MÔ HÌNH, ABLATION STUDY & GIẢI THÍCH MÔ HÌNH (XAI/SHAP)
+(Gồm cell p5-md, cell code p5-benchmark-ablation và cell code p5-xai-shap)
+--------------------------------------------------------------------------------
+
+>>> KHUNG 5A [p5-benchmark-ablation]: Đấu 6 mô hình & Thí nghiệm bóc tách 4 tầng
+1. Chức năng chính:
+   Cho 6 thuật toán khác nhau thi đấu công bằng trên cùng bộ dữ liệu, sau đó làm
+   thí nghiệm "bóc từng lớp dữ liệu" (Ablation Study) xem thêm khí hậu, ngập lụt
+   và dân số giúp mô hình khá hơn hay nhiễu hơn.
+
+2. Công cụ / Thư viện được dùng:
+   - `Pipeline([("scaler", StandardScaler()), ("model", ...)])`
+   - 6 mô hình: `Ridge`, `XGBRegressor`, `RandomForestRegressor`, `SVR`,
+     `MLPRegressor`, và lớp tự viết `SeasonalIncidenceBaseline`.
+   - Thước đo: `mean_squared_error`, `mean_absolute_error`, `r2_score`, `compute_smape`.
+
+3. Gọi và biến đổi dữ liệu ra sao?
+   - Hàm `evaluate_models(...)` chạy **Expanding-Window CV** trên `train_df` (28
+     dòng):
+     + Vòng 1: học 12 tháng đầu -> đoán 3 tháng tiếp theo (T13–T15)
+     + Vòng 2: học 15 tháng đầu -> đoán T16–T18
+     + ... cứ mở rộng dần cho tới hết 6 vòng (tổng cộng 16 tháng dự báo thử
+       OOF, trong đó có 11 tháng là số liệu thật 100%).
+   - Sau đó huấn luyện trên cả 28 dòng `train_df` để thi tốt nghiệp trên 3 tháng
+     Holdout `T08–T10/2026`.
+   - Tính `Combined_MAPE (%) = 0.5 * CV_Real_MAPE + 0.5 * Holdout_MAPE` để chọn
+     quán quân cân bằng (tránh chọn nhầm mô hình chỉ ăn may ở 3 tháng cuối).
+   - Chạy `ABLATION_STAGES` qua 4 bước tăng dần số cột: 4 -> 6 -> 8 -> 10 biến.
+
+4. Giải thích phương pháp (kiểu lớp 12):
+   - **6 thuật toán hoạt động thế nào?**
+     1) `Seasonal Incidence Baseline`: Thật thà nhất — chỉ lấy trung bình đúng
+        tháng đó của các năm trước (ví dụ đoán T10/2026 bằng trung bình T10 các
+        năm cũ). Đây là "mức sàn" để xem AI có khôn hơn cách tính trung bình không.
+     2) `Ridge Regression`: Giống vẽ một công thức đường thẳng bậc nhất
+        `y = a1*x1 + a2*x2 + ... + b`, nhưng có thêm "phanh" (`alpha=5.0`) để
+        các hệ số không bị vọt quá lớn khi các biến trùng lặp (VIF cao).
+     3) `XGBoost Regressor`: Xây cả một đội 80 "cây hỏi đáp" nhỏ nối tiếp nhau;
+        cây sau chuyên sửa sai cho phần lỗi còn sót lại của các cây trước.
+     4) `RandomForestRegressor`: Xây 200 cây hỏi đáp độc lập, mỗi cây nhìn một
+        góc hơi khác rồi lấy bình quân phiếu bầu của cả 200 cây.
+     5) `SVR (RBF)`: Tìm một mặt cong trơn bao quanh dữ liệu sao cho phần lớn
+        các điểm nằm gọn trong một "ống sai số" cho phép (`epsilon=0.05`).
+     6) `MLPRegressor`: Mạng nơ-ron nhân tạo đơn giản (1 lớp ẩn gồm 16 "nơ-ron"),
+        học tổ hợp phi tuyến mượt giữa các biến đầu vào; có `alpha=2.0` chống
+        học vẹt trên cỡ mẫu nhỏ.
+   - **Tại sao Ridge, SVR, MLP phải bọc `StandardScaler` vào `Pipeline`?**
+     Lượng mưa tính bằng hàng trăm (`300 mm`), mật độ dân số tính bằng hàng nghìn
+     (`4,700 người/km²`), còn `sin/cos` chỉ từ `-1` đến `1`. Nếu không đưa mọi
+     cột về cùng thước đo (trung bình 0, độ lệch chuẩn 1) BÊN TRONG từng vòng
+     CV, mô hình sẽ bị choáng ngợp bởi những cột số to.
+
+5. Kết quả thực tế khung này in ra:
+   - Bảng xếp hạng 6 mô hình (xếp theo `Combined_MAPE`):
+     1) `MLPRegressor`: CV Real MAPE `26.15%`, R² `0.556`, Holdout MAPE `2.90%`,
+        Combined `14.52%` (Holdout đoán `4,553 | 5,714 | 8,618` so với thực tế
+        `4,739 | 5,958 | 8,558` — cực kỳ sát!).
+     2) `Ridge Regression`: Combined `19.63%` (Holdout `6.75%`).
+     3) `SVR (RBF)`: Combined `25.95%` (Holdout `22.63%`).
+     4) `XGBoost Regressor`: Combined `28.46%` (Holdout `16.70%` — cây quyết
+        định bị hụt ở T10/2026 vì ít dữ liệu học ngoại suy đỉnh cao mới).
+     5) `RandomForestRegressor`: Combined `33.76%`.
+     6) `Seasonal Incidence Baseline`: Combined `38.77%` (mọi mô hình ML đều
+        vượt xa mức sàn trung bình mùa vụ!).
+   - Kết quả Ablation Study 4 tầng:
+     + `S1 (4 biến dịch tễ + mùa)`: TB 5 mô hình ML = `21.84%`.
+     + `S2 (+ mưa lag1 + aedes lag1 = 6 biến)`: **Tốt nhất trên CV và trung bình
+       5 mô hình ML (`19.49%`, riêng MLP đạt `10.83%`)**!
+     + `S3 (8 biến)`: `22.33%`.
+     + `S4 (đủ 10 biến 4 trụ cột)`: TB 5 mô hình = `24.46%` (do dữ liệu chỉ có
+       28 dòng mà thêm các biến có VIF cao), nhưng riêng `MLPRegressor` đạt sai
+       số Holdout thấp kỷ lục `2.90%`.
+
+>>> KHUNG 5B [p5-xai-shap]: "Mở hộp đen" AI bằng XAI / SHAP & Permutation Importance
+1. Chức năng chính:
+   Huấn luyện lại toàn bộ 6 mô hình trên **100% `df_clean` (32 dòng)** rồi giải
+   thích xem mô hình đang dựa vào những yếu tố nào nhiều nhất để đoán số ca.
+
+2. Công cụ / Thư viện được dùng:
+   - `xgb.DMatrix` + `booster.predict(dmat_all, pred_contribs=True)` (TreeSHAP gốc).
+   - Công thức đại số tuyến tính cho Ridge Linear SHAP: `(z - z_mean) * coef`.
+   - `sklearn.inspection.permutation_importance(..., n_repeats=30)`.
+
+3. Gọi và biến đổi dữ liệu ra sao?
+   - Cho 32 dòng `df_clean[FEATURES]` chạy qua TreeSHAP của XGBoost và Linear
+     SHAP của Ridge, rồi chạy `assert np.allclose(...)` kiểm tra xem:
+     `Giá trị nền (Base) + Tổng điểm SHAP của 10 biến` có bằng đúng 100% giá
+     trị mô hình dự đoán ra không.
+   - Chạy `permutation_importance` trên `MLPRegressor`, `SVR (RBF)`.
+
+4. Giải thích phương pháp (kiểu lớp 12):
+   - **SHAP (Shapley Additive Explanations)**: Xuất phát từ lý thuyết trò chơi.
+     Hãy tưởng tượng 10 đặc trưng là 10 cầu thủ cùng đá để ghi bàn thắng `y`.
+     SHAP tính công bằng xem mỗi cầu thủ đóng góp cộng thêm (`+`) hay kéo giảm
+     (`-`) bao nhiêu điểm so với điểm trung bình toàn giải (`Base`).
+   - **Permutation Importance (Đo bằng cách xáo trộn)**: Lấy 1 cột (ví dụ
+     `rain_lag2`) rồi xáo trộn lộn xộn các con số trong cột đó xem sai số dự
+     báo tăng vọt lên bao nhiêu. Xáo trộn cột nào làm mô hình "toang" nặng nhất
+     thì cột đó quan trọng nhất!
+   - **Biểu đồ Beeswarm (Đàn ong)**: Mỗi dấu chấm là 1 tháng; chấm nằm bên phải
+     số 0 nghĩa là làm TĂNG dự báo dịch, bên trái số 0 là làm GIẢM; màu ĐỎ là
+     giá trị biến cao (như mưa nhiều), màu XANH là giá trị thấp.
+
+5. Kết quả thực tế khung này in ra:
+   - Cả TreeSHAP, Linear SHAP và Permutation Importance đều đồng thuận Top 3
+     động lực mạnh nhất là:
+     1) `log_inc_lag1` (đà dịch tháng trước: `38.6%` XGBoost / `24.6%` Ridge)
+     2) `rain_lag2` (lượng mưa cách 2 tháng: `25.6%` XGBoost / `15.5%` Ridge /
+        đứng #1 trên SVR)
+     3) `pop_density` (mật độ dân số sau chuẩn hóa ranh giới: `17.4%` / `18.9%`)
+
+
+--------------------------------------------------------------------------------
+PHA 6 — DỰ BÁO ĐỆ QUY 3 THÁNG, CẢNH BÁO 4 CẤP & XUẤT FILE JSON
+(Gồm cell p6-md và cell code p6-forecast-alert-export)
+--------------------------------------------------------------------------------
+1. Chức năng chính:
+   Dự báo chính thức 3 tháng `12/2026`, `01/2027`, `02/2027`, gắn nhãn cảnh báo
+   dịch 4 cấp, giải thích lý do từng tháng dự báo (Local SHAP), vẽ 2 biểu đồ
+   tổng kết và lưu toàn bộ số liệu ra file JSON.
+
+2. Công cụ / Thư viện được dùng:
+   `numpy.quantile`, `numpy.exp`, `pandas.DataFrame`, `plotly.graph_objects`,
+   `json.dumps` qua hàm tự viết `_to_json_safe`.
+
+3. Gọi và biến đổi dữ liệu ra sao?
+   - Tính 3 mốc phân vị lịch sử của `df_clean["inc_pw"]`: P50 (50%), P75 (75%),
+     P90 (90%) để định nghĩa `classify_outbreak_tier`.
+   - Chuẩn bị bộ biến ngoại sinh `future_exo` cho 3 tháng tương lai:
+     + `12/2026`: dùng thời tiết & độ ngập THẬT của `11/2026` (lag 1) và mưa
+       THẬT của `10/2026` (lag 2).
+     + `01/2027`: dùng thời tiết kỳ vọng `clim_28_monthly[12]` (lag 1) và mưa
+       THẬT `11/2026` (lag 2).
+     + `02/2027`: dùng `clim_28_monthly[1]` (lag 1) và `clim_28_monthly[12]` (lag 2).
+   - Dùng vòng lặp cập nhật `buf` (đệ quy) dự báo cho cả 6 mô hình -> quy đổi
+     ngược từ `log_inc_hat` ra `inc_pw_hat = exp(...)` -> nhân với `(dân số /
+     100,000) * số tuần ISO` để ra tổng ca tháng `Ca dự báo`.
+   - Tính biên độ bất định theo từng bước: `sqrt(err_11^2 + step * model_rel_err^2)`.
+   - Tính Local SHAP cho 3 dòng dự báo của `XGBoost` (vì quán quân là `MLPRegressor`
+     nên dùng XGBoost TreeSHAP làm giải thích minh họa).
+   - Chuyển đổi toàn bộ kiểu số `numpy` sang kiểu chuẩn Python (`_to_json_safe`)
+     và ghi ra `data/processed/hcmc_experiment_v2_summary.json`.
+
+4. Giải thích phương pháp (kiểu lớp 12):
+   - **Dự báo đệ quy (Recursive Forecast)** giống như đi cầu thang trong sương mù:
+     Để đoán tháng 12/2026, bạn dùng số liệu đã biết của tháng 10 và 11/2026.
+     Nhưng sang tháng 01/2027, ta chưa biết tháng 12 thực tế có bao nhiêu ca, nên
+     phải lấy chính *con số dự báo của tháng 12* bỏ vào danh sách `buf` để làm
+     `log_inc_lag1` cho tháng 01/2027. Chính vì sai số bước trước cộng dồn sang
+     bước sau nên dải bất định (vùng tô màu xanh trên biểu đồ) phình rộng dần từ
+     `±28.64%` (T12) -> `±38.79%` (T01) -> `±46.78%` (T02).
+   - **Cảnh báo 4 cấp theo phân vị**:
+     Xếp các tháng lịch sử từ thấp đến cao: 50% tháng bình thường nằm dưới P50
+     (`5.48`), nhóm 25% cao hơn nằm ở `[5.48, 10.56)` là Trung bình, top 25% là
+     Cao (`>= 10.56`), và top 10% đỉnh dịch là Rất cao (`>= 14.68`).
+
+5. Kết quả thực tế khung này in ra:
+   - Ngưỡng cảnh báo (`inc_pw`): `P50 = 5.48 | P75 = 10.56 | P90 = 14.68`
+   - Dự báo chính thức (`MLPRegressor`):
+     + `12/2026 (5 tuần)`: `7,377 ca` (`1,475.4 ca/tuần`, `inc_pw = 10.112`, khoảng `[5,264 – 9,490]`, `-14.1%` so với T11/2026, mức `Trung bình (Theo dõi)`)
+     + `01/2027 (4 tuần)`: `5,075 ca` (`1,268.7 ca/tuần`, `inc_pw = 8.546`, khoảng `[3,107 – 7,043]`, `-40.9%`, mức `Trung bình (Theo dõi)`)
+     + `02/2027 (4 tuần)`: `3,708 ca` (`926.9 ca/tuần`, `inc_pw = 6.244`, khoảng `[1,974 – 5,442]`, `-56.8%`, mức `Trung bình (Theo dõi)`)
+   - Local SHAP giải thích xu hướng giảm dần: vào `12/2026`, đà dịch còn cao
+     (`log_inc_lag1 = +0.3719`) và mưa cách 2 tháng (`rain_lag2 = +0.0753`) vẫn
+     đẩy số ca lên; nhưng sang `01/2027`, tác động giảm mưa bước vào mùa khô
+     (`rain_lag2 = -0.2956`) và yếu tố mùa (`month_sin = -0.0476`) kéo số ca đi
+     xuống rõ rệt.
+
+
+================================================================================
+PHẦN 3 — TỪ ĐIỂN THUẬT NGỮ CODE & HỌC MÁY (A–Z CHO HỌC SINH LỚP 12)
+================================================================================
+
+[A] Nhóm Python & Xử lý bảng (Pandas / NumPy)
+- DataFrame: Bảng dữ liệu 2 chiều (có hàng và cột) giống như một trang Excel
+  trong bộ nhớ Python.
+- NaN (Not a Number): Ô bị bỏ trống / thiếu dữ liệu.
+- assert: "Cổng kiểm tra an toàn". Ví dụ `assert len(df) == 35` nghĩa là "cam
+  kết bảng phải có đúng 35 dòng, nếu sai thì dừng ngay để báo lỗi".
+- .shift(k): Đẩy dữ liệu cột xuống k dòng để lấy giá trị của k tháng trước
+  (gọi là tạo biến trễ / lag).
+- .pivot(): Xoay bảng dọc thành bảng ma trận ngang (ví dụ 12 tháng x 3 năm).
+- np.log() / np.exp(): Logarit tự nhiên (cơ số e ≈ 2.718) và hàm mũ ngược lại
+  `e^x`. Dùng để nén số liệu dịch bệnh tăng theo cấp số nhân rồi giải nén lại.
+- JSON: Định dạng file văn bản gồm các cặp `"tên_khóa": giá_trị` rất gọn để
+  trao đổi dữ liệu giữa notebook, web dashboard và báo cáo.
+
+[B] Nhóm Dịch tễ, Dân số & GIS
+- Tuần ISO (ISO Week): Chuẩn chia tuần từ Thứ 2 đến Chủ Nhật; một tuần thuộc về
+  tháng nào chứa ngày Thứ Năm của tuần đó -> có tháng 4 tuần, có tháng 5 tuần.
+- MoM (Month-over-Month): Tốc độ tăng/giảm phần trăm của tháng này so với
+  tháng liền trước.
+- CAGR: Tốc độ tăng trưởng kép trung bình hằng năm (giống lãi suất ngân hàng).
+- inc_pw (Incidence per week per 100k): Tỷ suất ca mắc mới mỗi tuần tính trên
+  100.000 người dân. Giúp so sánh công bằng giữa TP.HCM 10 triệu dân (cũ) và
+  14 triệu dân (mới).
+- GIS (Geographic Information System): Hệ thống thông tin địa lý gắn dữ liệu số
+  liệu lên tọa độ bản đồ (vĩ độ lat, kinh độ lon).
+- IDW (Inverse Distance Weighting): Phép nội suy không gian theo nguyên lý "gần
+  thì ảnh hưởng mạnh, xa thì yếu đi theo nghịch đảo khoảng cách".
+
+[C] Nhóm Học máy & Kiểm chứng
+- Feature (Đặc trưng / X): Các cột thông tin đầu vào đưa cho máy học (10 biến).
+- Target (Biến mục tiêu / y): Đáp án mà mô hình cần đoán (`y_log_inc`).
+- StandardScaler & Pipeline: Đưa các cột dữ liệu về cùng một thang đo chuẩn
+  rồi đóng gói chung với mô hình thành một đường ống khép kín để không bị rò rỉ
+  thông tin tập kiểm tra vào tập học.
+- Expanding-Window CV (Cross-Validation mở rộng theo thời gian): Kiểm tra mô
+  hình bằng cách cho học từ quá khứ -> đoán tương lai gần, rồi mở rộng dần
+  tập học qua nhiều vòng (không bao giờ trộn ngẫu nhiên quá khứ-tương lai).
+- OOF (Out-of-Fold): Tập hợp tất cả các dự đoán ở phần bị che ra để thi thử
+  trong các vòng CV.
+- Holdout: Nhóm dữ liệu thật cuối cùng (`T08–T10/2026`) cất riêng làm "đề thi
+  tốt nghiệp", mô hình không được nhìn thấy khi tinh chỉnh.
+- MAE / RMSE / MAPE / sMAPE / R²:
+  + MAE: Sai lệch trung bình tuyệt đối (tính bằng số ca).
+  + RMSE: Căn bậc hai trung bình bình phương sai số (phạt nặng các tháng đoán
+    lệch quá xa).
+  + MAPE / sMAPE: Sai số theo tỷ lệ phần trăm (%).
+  + R² (R-squared): Độ phù hợp giải thích biến thiên dữ liệu (gần 1 là rất tốt,
+    <= 0 là còn kém hơn đoán bằng giá trị trung bình).
+- Overfitting (Học vẹt): Mô hình thuộc lòng dữ liệu cũ nên điểm tập học rất
+  cao, nhưng ra dữ liệu mới lại đoán sai bét.
+- Ablation Study: Thí nghiệm "rút bớt hoặc thêm từng nhóm biến" để đo xem mỗi
+  nhóm dữ liệu đóng góp thật sự bao nhiêu vào độ chính xác.
+- Spearman & VIF: Spearman đo mức độ cùng tăng/giảm giữa 2 biến; VIF đo mức độ
+  các biến đầu vào bị trùng lặp thông tin với nhau (VIF > 10 là trùng lặp cao).
+
+[D] Nhóm Giải thích Mô hình (XAI)
+- XAI (Explainable AI): Trí tuệ nhân tạo có thể giải thích được lý do ra quyết định.
+- SHAP (TreeSHAP / LinearSHAP): Tính điểm đóng góp công bằng (`+` hay `-`) của
+  từng biến vào kết quả dự báo (toàn cục cho cả tập dữ liệu, cục bộ cho từng tháng).
+- Permutation Importance: Xáo trộn ngẫu nhiên từng cột để xem độ chính xác bị
+  rớt xuống bao nhiêu -> đo tầm quan trọng thực sự của cột đó.
+
+
+================================================================================
+PHẦN 4 — GỢI Ý 3 THỬ NGHIỆM NHỎ ĐỂ BẠN TỰ CHẠY & HIỂU SÂU HƠN
+================================================================================
+
+1. Thử sức mạnh của bộ 6 biến tinh gọn (S2) vs 10 biến (S4):
+   Ở khung [p4-climate-gis-features], bạn có thể thử giữ lại 6 biến của S2
+   (`log_inc_lag1`, `log_inc_lag2`, `month_sin`, `month_cos`, `rain_lag1`,
+   `aedes_score_lag1`) và chạy lại Pha 5 để tự thấy vì sao `CV_Real_MAPE` của
+   hầu hết mô hình giảm xuống khi bỏ bớt các biến bị trùng lặp thông tin (VIF cao).
+
+2. Kiểm tra hàm sinh học muỗi `aedes_score`:
+   Thử gọi `aedes_score(28, 85, 250)` (mùa mưa lý tưởng cho muỗi: 28°C, ẩm 85%,
+   mưa 250mm -> ra 100.0 điểm) so với `aedes_score(35, 55, 5)` (mùa nắng gắt khô
+   hạn -> ra chỉ 7.4 điểm) để thấy công thức toán học mô phỏng đúng sinh học thực tế.
+
+3. Bỏ `StandardScaler` khỏi `MLPRegressor` hoặc `SVR` (để thử nghiệm):
+   Nếu bạn thử xóa `StandardScaler()` khỏi `Pipeline`, bạn sẽ thấy sai số tăng
+   vọt ngay lập tức vì mạng nơ-ron không xử lý tốt khi một cột có giá trị 0.5
+   (`month_sin`) đứng cạnh một cột có giá trị 5,000 (`pop_density`).
+================================================================================

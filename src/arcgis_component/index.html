@@ -436,11 +436,132 @@
     @media (max-width: 768px) {
       #arcgis-wrapper { height: 760px; }
       .arcgis-top-stack { right: 12px; }
+      .arcgis-top-left-row { flex-wrap: wrap; }
     }
     @media (max-width: 640px) {
       #pin-overlay-card { left: 12px; right: 12px; bottom: 14px; width: auto; }
       .pin-form-row { grid-template-columns: 1fr; }
+      .hcmc-detail-popover { top: calc(100% + 10px); left: 0; width: min(320px, calc(100vw - 36px)); max-height: 310px; }
     }
+
+    .arcgis-top-left-row {
+      display: flex; flex-direction: row; align-items: flex-start; gap: 10px; flex-wrap: nowrap;
+      pointer-events: none; max-width: 100%;
+    }
+    .arcgis-ctx-col {
+      display: flex; flex-direction: column; align-items: flex-start; gap: 7px; pointer-events: none;
+    }
+    .hcmc-dock-anchor { position: relative; z-index: 5; flex: none; margin: 6px 0 0 6px; pointer-events: auto; display: none; }
+    .hcmc-dock-anchor.open { display: block; }
+    .hcmc-total-circle {
+      width: 118px; height: 118px; margin: 0; font-family: inherit; outline: none; border-radius: 50%;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+      padding: 8px; cursor: pointer; user-select: none;
+      background: radial-gradient(circle at 32% 28%, rgba(251, 146, 60, 0.95), rgba(234, 88, 12, 0.93) 56%, rgba(220, 38, 38, 0.95) 100%);
+      border: 3px solid rgba(255, 255, 255, 0.96);
+      box-shadow: 0 0 0 7px rgba(234, 88, 12, 0.24), 0 14px 30px rgba(194, 65, 12, 0.42);
+      color: #ffffff; transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+    .hcmc-total-circle:hover {
+      transform: scale(1.04);
+      box-shadow: 0 0 0 10px rgba(234, 88, 12, 0.32), 0 18px 34px rgba(194, 65, 12, 0.50);
+    }
+    .hcmc-total-circle.no-data {
+      background: radial-gradient(circle at 35% 30%, rgba(254, 215, 170, 0.92), rgba(251, 146, 60, 0.84));
+      border: 2.5px dashed #c2410c; color: #7c2d12; box-shadow: 0 0 0 6px rgba(234, 88, 12, 0.14);
+    }
+    .hcmc-tc-top { font-size: 10px; font-weight: 800; letter-spacing: 0.2px; opacity: 0.96; line-height: 1.15; }
+    .hcmc-tc-val { font-size: 19px; font-weight: 900; letter-spacing: -0.4px; line-height: 1.15; margin: 2px 0; text-shadow: 0 1px 3px rgba(0,0,0,0.28); }
+    .hcmc-total-circle.no-data .hcmc-tc-val { font-size: 12.5px; text-shadow: none; }
+    .hcmc-tc-sub { font-size: 9.5px; font-weight: 700; opacity: 0.95; line-height: 1.15; max-width: 92%; }
+    .hcmc-detail-popover {
+      position: absolute; top: 0; left: calc(100% + 12px); z-index: 75; width: min(335px, calc(100vw - 48px));
+      max-height: 385px; overflow-y: auto; padding: 10px 12px; border-radius: 12px;
+      background: rgba(255, 255, 255, 0.97); color: #0f172a; border: 1.5px solid #fdba74;
+      box-shadow: 0 14px 32px rgba(15, 23, 42, 0.28); backdrop-filter: blur(10px); display: none;
+    }
+    .hcmc-detail-popover.open { display: block; }
+    body.night .hcmc-detail-popover { background: rgba(15, 23, 42, 0.96); color: #f1f5f9; border-color: #ea580c; }
+    .hcmc-pop-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: 13px; font-weight: 800; color: #c2410c; }
+    body.night .hcmc-pop-hdr { color: #fb923c; }
+    .hcmc-pop-close {
+      flex: none; width: 24px; height: 24px; border-radius: 999px; border: 1px solid #cbd5e1;
+      background: #f8fafc; color: #475569; font-size: 12px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    body.night .hcmc-pop-close { background: #1e293b; border-color: #475569; color: #cbd5e1; }
+
+    .arc-panel { pointer-events: auto; background: rgba(255,255,255,0.95); color: #0f172a; border: 1px solid #cbd5e1;
+      border-radius: 10px; box-shadow: 0 2px 12px rgba(15,23,42,0.16); padding: 8px 10px; font-size: 12px; line-height: 1.4; backdrop-filter: blur(8px); }
+    body.night .arc-panel { background: rgba(15,23,42,0.94); color: #f1f5f9; border-color: #334155; }
+    .arc-legend { position: absolute; left: 12px; bottom: 44px; z-index: 40; max-width: 280px; }
+    .arc-inspector { position: absolute; right: 60px; top: 60px; z-index: 60; width: 320px; max-height: calc(100% - 90px); overflow-y: auto; }
+    .lg-title { font-weight: 700; font-size: 12px; }
+    .lg-title small { font-weight: 500; color: #64748b; }
+    .lg-row { display: flex; margin-top: 4px; }
+    .lg-sw { display: inline-block; width: 38px; height: 12px; }
+    .lg-range { display: flex; justify-content: space-between; font-size: 10.5px; color: #475569; }
+    .lg-circles { display: flex; align-items: center; gap: 6px; margin-top: 3px; }
+    .lg-circles i { display: inline-block; border-radius: 50%; background: rgba(190,18,60,0.55); border: 1.5px solid #fff; box-shadow: 0 0 0 1px #be123c; }
+    .lg-circles span { font-size: 10.5px; color: #475569; }
+    .lg-note { font-size: 10.5px; color: #64748b; margin-top: 4px; }
+    body.night .lg-range, body.night .lg-circles span, body.night .lg-note, body.night .lg-title small { color: #94a3b8; }
+    .ctx-grid { display: flex; flex-wrap: wrap; gap: 8px; margin: 3px 0; font-weight: 600; }
+    .ctx-aedes { font-size: 11.5px; }
+    .ins-hdr { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 6px; }
+    .ins-title { font-size: 14px; font-weight: 700; line-height: 1.3; }
+    .ins-pill { display: inline-block; margin-top: 3px; padding: 1px 9px; border-radius: 999px; color: #fff; font-size: 11px; font-weight: 700; }
+    .ins-x { flex: none; width: 26px; height: 26px; border-radius: 999px; border: 1px solid #cbd5e1; background: #f8fafc; color: #475569; font-weight: 700; cursor: pointer; }
+    .ins-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 6px; }
+    .ins-cards div { background: #f1f5f9; border-radius: 8px; padding: 5px 7px; text-align: center; }
+    body.night .ins-cards div { background: #1e293b; }
+    .ins-cards small { display: block; font-size: 10px; color: #64748b; }
+    .ins-cards b { font-size: 14px; }
+    .ins-sec { border-top: 1px dashed #cbd5e1; padding-top: 6px; margin-top: 6px; font-size: 12px; }
+    .ins-sec ul { margin: 3px 0 3px 16px; }
+    .ins-aed { height: 7px; border-radius: 999px; background: #e2e8f0; margin: 5px 0 2px; overflow: hidden; }
+    .ins-aed div { height: 100%; background: linear-gradient(90deg, #8c96c6, #810f7c); }
+    
+    .flood-panel { width: 270px; max-height: 450px; display: none; flex-direction: column; padding: 8px 9px; }
+    .flood-panel-hdr { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding-bottom: 5px; border-bottom: 1px solid #e2e8f0; }
+    .flood-panel-title { font-weight: 700; font-size: 12px; color: #581c87; }
+    body.night .flood-panel-title { color: #d8b4fe; }
+    .flood-panel-meta { font-size: 10.5px; color: #64748b; margin: 4px 0 5px; }
+    .flood-list { overflow-y: auto; max-height: 365px; display: flex; flex-direction: column; gap: 2px; }
+    .flood-item { display: flex; align-items: center; gap: 6px; width: 100%; border: none; background: transparent; padding: 4px 5px; border-radius: 6px; cursor: pointer; text-align: left; font-family: inherit; font-size: 11.5px; color: inherit; }
+    .flood-item:hover { background: rgba(147,51,234,0.10); }
+    .flood-item-name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+    .flood-depth { flex: none; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; }
+    .fl-sev { background: #7e22ce; color: #fff; }
+    .fl-mod { background: #e9d5ff; color: #581c87; }
+    .fl-low { background: #f3e8ff; color: #7e22ce; }
+    .rain-colorbar { position: absolute; bottom: 34px; left: 50%; transform: translateX(-50%); z-index: 41; width: min(560px, calc(100% - 140px)); padding: 7px 12px 6px; }
+    .rcb-swatches { display: grid; grid-template-columns: repeat(12, 1fr); height: 13px; border-radius: 2px; overflow: hidden; border: 1px solid rgba(15,23,42,0.18); }
+    .rcb-ticks { display: flex; justify-content: space-between; font-size: 10px; font-weight: 600; color: #334155; margin-top: 2px; }
+    body.night .rcb-ticks { color: #cbd5e1; }
+    .rcb-cap { font-size: 10px; color: #64748b; text-align: center; margin-top: 2px; }
+    .lg-flood-row { display: flex; gap: 10px; margin: 4px 0; font-size: 11px; }
+    .lg-flood-row span { display: inline-flex; align-items: center; gap: 4px; }
+    .lg-flood-row i { display: inline-block; width: 14px; height: 11px; border: 1.8px solid; border-radius: 2px; }
+    #arcgis-hover-pill { left: 50% !important; transform: translateX(-50%); bottom: 14px !important; max-width: 460px; text-align: center; }
+    .arc-zone-panel { width: 350px; }
+    @media (max-width: 640px) { .arc-zone-panel { width: calc(100% - 24px); right: 12px; } }
+    .z3711-slider-row { margin: 5px 0; }
+    .z3711-slider-row label { display: flex; justify-content: space-between; font-size: 11.5px; font-weight: 700; margin-bottom: 2px; }
+    .z3711-slider-row input[type="range"] { width: 100%; accent-color: #0284c7; cursor: pointer; }
+    .z3711-bar-row { margin: 5px 0; font-size: 11px; }
+    .z3711-bar-lbl { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 2px; }
+    .z3711-bar-track { height: 9px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
+    body.night .z3711-bar-track { background: #334155; }
+    .z3711-bar-fill { height: 100%; border-radius: 999px; transition: width 0.2s ease; }
+    .z3711-verdict {
+      margin-top: 6px; padding: 6px 8px; border-radius: 8px; font-size: 11.5px; font-weight: 700; line-height: 1.35;
+    }
+    .z3711-verdict.ok { background: #ecfdf5; color: #065f46; border: 1px solid #6ee7b7; }
+    .z3711-verdict.warn { background: #fffbeb; color: #92400e; border: 1px solid #fcd34d; }
+    body.night .z3711-verdict.ok { background: rgba(6, 95, 70, 0.35); color: #a7f3d0; }
+    body.night .z3711-verdict.warn { background: rgba(146, 64, 14, 0.35); color: #fde68a; }
+    .z3711-timeline { margin: 5px 0 0 15px; font-size: 11.5px; line-height: 1.4; }
   </style>
 </head>
 <body>
@@ -457,43 +578,24 @@
           <option value="topo-vector">⛰️ Địa hình (Topographic)</option>
           <option value="dark-gray-vector">🌙 Nền Tối (Dark Gray)</option>
         </select>
-        <button type="button" id="toggleLayerBarBtn" class="mini-ctrl-btn" title="Thu gọn / Mở thanh lớp GIS">🗂️ Lớp bản đồ ▾</button>
+        <button type="button" id="btnZone3711" class="arcgis-btn" title="Bấm điểm bất kỳ để khoanh vùng 200m/500m chuẩn 3711/QĐ-BYT">🎯 Khoanh vùng 3711 (200m/500m)</button>
+        <span id="arc-status" class="time-badge"></span>
       </div>
-      <div id="arcgis-layer-bar">
-        <div class="layer-bar-row">
-          <span class="layer-bar-label">🗂️ Tầng GIS:</span>
-          <button type="button" id="chipChoro" class="layer-chip active" data-layer="choro">🗺️ Nguy cơ (4 mức)</button>
-          <button type="button" id="chipPop" class="layer-chip" data-layer="pop">👥 Mật độ dân (3 năm)</button>
-          <button type="button" id="chipHeatmap" class="layer-chip" data-layer="heatmap">🌡️ Nhiệt độ (°C)</button>
-          <button type="button" id="chipBoundary" class="layer-chip active" data-layer="boundary">🗾 Ranh giới</button>
-          <button type="button" id="chipWeather" class="layer-chip" data-layer="weather">🌦️ Khí tượng (KT)</button>
-          <button type="button" id="chipHistOutbreak" class="layer-chip" data-layer="hist">🕓 Ổ dịch lịch sử</button>
-          <button type="button" id="chipHotspot" class="layer-chip" data-layer="hotspot">🏥 Điểm nóng HCDC</button>
-          <button type="button" id="chipPins" class="layer-chip active" data-layer="pins">📌 Phản ánh</button>
-          <button type="button" id="chipRiskMap" class="layer-chip" data-layer="risk">🔮 Dự báo +1/+2/+3</button>
-          <button type="button" id="btnParallelAll" class="mini-ctrl-btn" title="Bật song song tất cả các tầng ở mọi mức zoom">👁️ Bật song song</button>
+      <div class="arcgis-top-left-row">
+        <div id="hcmc-total-circle-anchor" class="hcmc-dock-anchor" role="region" aria-label="Tổng ca sốt xuất huyết TP.HCM">
+          <button type="button" id="hcmc-total-circle-dock" class="hcmc-total-circle" title="Bấm để xem chi tiết số ca theo tuần"></button>
+          <div id="hcmc-circle-detail-popover" class="hcmc-detail-popover" role="dialog" aria-label="Chi tiết số ca TP.HCM theo tuần"></div>
         </div>
-        <div id="tempControlBar" class="sub-ctrl-bar hidden">
-          <span class="layer-bar-label">🌡️ Nhiệt độ (°C) &amp; Dị thường:</span>
-          <span id="tempSummaryBadge" class="time-badge">TB: --°C · Dị thường: 0 điểm</span>
-          <select id="tempFilterMode" class="arcgis-select">
-            <option value="all">Nhiệt độ (°C) toàn quốc + Dị thường</option>
-            <option value="anomalies">Chỉ điểm nhiệt độ dị thường (Cao/Thấp)</option>
-          </select>
-          <button type="button" id="btnFetchLiveTemp" class="mini-ctrl-btn" title="Cập nhật nhiệt độ thời gian thực từ Open-Meteo">🔄 Cập nhật Thực tế (Live)</button>
-        </div>
-        <div id="riskControlBar" class="sub-ctrl-bar hidden">
-          <span class="layer-bar-label">🔮 Dự báo Nguy cơ (Đa giác):</span>
-          <select id="riskStepSelect" class="arcgis-select">
-            <option value="1">Dự báo +1 tháng</option>
-            <option value="2">Dự báo +2 tháng</option>
-            <option value="3">Dự báo +3 tháng</option>
-          </select>
-          <span id="riskStepLabel" class="time-badge">--</span>
-          <span class="risk-pill" style="background:#22c55e;">Thấp</span>
-          <span class="risk-pill" style="background:#eab308;color:#0f172a;">Trung bình</span>
-          <span class="risk-pill" style="background:#f97316;">Cao</span>
-          <span class="risk-pill" style="background:#dc2626;">Rất cao</span>
+        <div class="arcgis-ctx-col">
+          <div id="city-ctx" class="arc-panel" style="display:none;max-width:300px;"></div>
+          <div id="flood-zone-panel" class="arc-panel flood-panel">
+            <div class="flood-panel-hdr">
+              <span class="flood-panel-title">🌊 TPHCM - Bản đồ ngập lụt, triều cường</span>
+              <button type="button" id="flood-panel-toggle" class="mini-ctrl-btn" title="Thu gọn / Mở rộng">▾</button>
+            </div>
+            <div id="flood-panel-meta" class="flood-panel-meta"></div>
+            <div id="flood-zone-list" class="flood-list"></div>
+          </div>
         </div>
       </div>
     </div>
@@ -502,45 +604,11 @@
         <path d="M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm8.94 3A8.994 8.994 0 0 0 13 3.06V1h-2v2.06A8.994 8.994 0 0 0 3.06 11H1v2h2.06A8.994 8.994 0 0 0 11 20.94V23h2v-2.06A8.994 8.994 0 0 0 20.94 13H23v-2h-2.06zM12 19c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/>
       </svg>
     </button>
+    <div id="rain-colorbar" class="arc-panel rain-colorbar" style="display:none;"></div>
     <div id="arcgis-hover-pill"></div>
-    <div id="arcgis-hint" class="arcgis-hint">
-      📌 Nhấp vào bản đồ ArcGIS để chọn tọa độ ghim phản ánh &amp; bình luận · Di chuột để xem thông tin vùng &amp; bật các tầng GIS ở góc trái.
-    </div>
-    <div id="pin-overlay-card" role="dialog" aria-label="Ghim phản ánh dịch tễ">
-      <div class="pin-card-hdr">
-        <div>
-          <div class="pin-card-title">📌 Ghim phản ánh dịch tễ</div>
-          <div class="pin-card-coords">📍 <span id="pin-coords-text">0.00000, 0.00000</span></div>
-        </div>
-        <button type="button" id="pin-overlay-close" title="Đóng thẻ ghim" aria-label="Đóng">✕</button>
-      </div>
-      <div class="pin-form-row">
-        <div class="pin-field">
-          <label for="pin-author">👤 Tên của bạn</label>
-          <input id="pin-author" type="text" value="Người dân" />
-        </div>
-        <div class="pin-field">
-          <label for="pin-category">🏷️ Phân loại</label>
-          <select id="pin-category">
-            <option value="🦟 Nhiều muỗi / Nguy cơ cao">🦟 Nhiều muỗi / Nguy cơ cao</option>
-            <option value="💧 Nước đọng / Lăng quăng">💧 Nước đọng / Lăng quăng</option>
-            <option value="🏥 Có ca nghi nhiễm">🏥 Có ca nghi nhiễm</option>
-            <option value="✅ Đã phun thuốc / An toàn">✅ Đã phun thuốc / An toàn</option>
-            <option value="💬 Ý kiến khác">💬 Ý kiến khác</option>
-          </select>
-        </div>
-      </div>
-      <div class="pin-field">
-        <label for="pin-area">📍 Khu vực / Địa chỉ (tùy chọn)</label>
-        <input id="pin-area" type="text" placeholder="VD: Hẻm 123 Lê Văn Việt, Thủ Đức" />
-      </div>
-      <div class="pin-field">
-        <label for="pin-comment">💬 Ý kiến / Bình luận</label>
-        <textarea id="pin-comment" rows="3" placeholder="Nhập nhận xét, cảnh báo hoặc phản ánh..."></textarea>
-      </div>
-      <div id="pin-overlay-err">Vui lòng nhập nội dung ý kiến / bình luận.</div>
-      <button type="button" id="pin-overlay-submit">📌 Lưu Ghim &amp; Bình Luận</button>
-    </div>
+    <div id="arc-legend" class="arc-panel arc-legend" style="display:none;"></div>
+    <div id="arc-inspector" class="arc-panel arc-inspector" style="display:none;" role="dialog" aria-label="Bảng phân tích tương quan"></div>
+    <div id="arc-zone3711-panel" class="arc-panel arc-inspector arc-zone-panel" style="display:none;" role="dialog" aria-label="Phân tích khoanh vùng 3711/QĐ-BYT"></div>
     <div id="pin-toast">✅ Đã lưu điểm ghim và bình luận lên bản đồ!</div>
   </div>
 
@@ -618,7 +686,10 @@
     let hotspotLayer = null;
     let pinsLayer = null;
     let userLayer = null;
+    let zone3711Layer = null;
     let draftLayer = null;
+    let zone3711Mode = false;
+    let lastGeoFeaturesRef = [];
 
     const layerVisibleState = {
       choro: true,
@@ -1273,7 +1344,7 @@
         requestAnimationFrame(() => {
           hoverRafPending = false;
           if (!activeView) return;
-          const incLayers = [riskMapLayer, geoChoroplethLayer, choroplethLayer].filter((l) => l && l.visible);
+          const incLayers = [geoChoroplethLayer, caseFillLayer, choroplethLayer, circleLayer].filter((l) => l && l.visible);
           if (!incLayers.length) {
             clearHoverHighlight();
             return;
@@ -1308,11 +1379,7 @@
             }
             const pill = document.getElementById("arcgis-hover-pill");
             if (pill) {
-              const riskLbl = attrs.risk_label || "Thấp";
-              const predVal = attrs.predicted_cases != null ? Number(attrs.predicted_cases).toFixed(1) : "0.0";
-              const tempVal = attrs.temp_mean != null ? Number(attrs.temp_mean).toFixed(1) : "--";
-              const humVal = attrs.humidity_mean != null ? Number(attrs.humidity_mean).toFixed(0) : "--";
-              pill.textContent = `📍 ${rName} · Nguy cơ: ${riskLbl} · Dự báo: ${predVal} ca · ${tempVal}°C / ${humVal}%`;
+              pill.textContent = buildHoverText(rName);
               pill.style.display = "block";
             }
           }).catch(() => {});
@@ -1338,34 +1405,26 @@
         }
       });
 
-      activeView.on("click", function (event) {
-        activeView.hitTest(event).then(function (response) {
-          const polygonBgLayers = [
-            geoChoroplethLayer,
-            choroplethLayer,
-            riskMapLayer,
-            adminBoundaryLayer,
-            hoverHighlightLayer
-          ];
-          const hitMarker = (response.results || []).find((r) => {
-            const g = r && r.graphic;
-            if (!g || !g.layer) return false;
-            if (g.attributes && g.attributes._bgGraphic) return false;
-            if (polygonBgLayers.includes(g.layer) && !(g.attributes && g.attributes._isInteractiveSymbol)) return false;
-            return true;
-          });
-          if (hitMarker) {
-            return; // Nhấp trúng điểm marker / biểu đồ / nhãn °C / ghim đã lưu -> mở Popup của điểm đó
+      activeView.on("click", handleViewClick);
+
+      if (activeView.popup && activeView.popup.on) {
+        activeView.popup.on("trigger-action", function (evt) {
+          if (!evt || !evt.action || evt.action.id !== "zone-3711-here") return;
+          const feat = activeView.popup.selectedFeature;
+          const geom = (feat && feat.geometry) || activeView.popup.location;
+          const attrs = (feat && feat.attributes) || {};
+          let ptLat = null, ptLon = null;
+          if (geom) {
+            ptLat = geom.latitude != null ? geom.latitude : (geom.centroid ? geom.centroid.latitude : null);
+            ptLon = geom.longitude != null ? geom.longitude : (geom.centroid ? geom.centroid.longitude : null);
           }
-          const mp = event.mapPoint;
-          if (!mp) return;
-          const lat = mp.latitude;
-          const lon = mp.longitude;
-          if (lat != null && lon != null) {
-            openDraftPinOverlay(lat, lon);
+          if (ptLat != null && ptLon != null) {
+            try { activeView.popup.close(); } catch (_) {}
+            const lbl = attrs.title || attrs.name || attrs.category || "Điểm đã chọn";
+            runZone3711Analysis(Number(ptLat), Number(ptLon), String(lbl));
           }
         });
-      });
+      }
 
       document.getElementById("btn2D").classList.toggle("active", mode === "2d");
       document.getElementById("btn3D").classList.toggle("active", mode === "3d");
@@ -1412,7 +1471,10 @@
               verifiedLine +
               teamLine +
               noteLine +
-              `<p><small>👤 ${escapeHtml(p.author || "Người dân")} · 🕒 ${escapeHtml(p.created_at || "")}</small></p>`
+              `<p><small>👤 ${escapeHtml(p.author || "Người dân")} · 🕒 ${escapeHtml(p.created_at || "")}</small></p>`,
+            actions: [
+              { title: "🎯 Khoanh vùng 3711 (200m/500m)", id: "zone-3711-here", className: "esri-icon-locate-circled" }
+            ]
           }
         }));
       });
@@ -2178,7 +2240,10 @@
               `<p><b>Địa bàn:</b> ${escapeHtml(h.district || "")}, ${escapeHtml(h.province || "")}</p>` +
               `<p><b>Số tháng xuất hiện dịch (lịch sử):</b> ${Number(h.outbreak_months || 1)} tháng</p>` +
               `<p><b>Tổng ca tích lũy lịch sử:</b> ${Number(h.total_cases || 0).toLocaleString()} ca</p>` +
-              `<p><b>Đỉnh dịch cao nhất / tháng:</b> ${Number(h.peak_cases || 0).toLocaleString()} ca</p>`
+              `<p><b>Đỉnh dịch cao nhất / tháng:</b> ${Number(h.peak_cases || 0).toLocaleString()} ca</p>`,
+            actions: [
+              { title: "🎯 Khoanh vùng 3711 (200m/500m)", id: "zone-3711-here", className: "esri-icon-locate-circled" }
+            ]
           }
         }));
       });
@@ -2340,22 +2405,28 @@
         "esri/layers/GraphicsLayer",
         "esri/layers/GeoJSONLayer",
         "esri/layers/FeatureLayer",
+        "esri/layers/MediaLayer",
+        "esri/layers/support/ImageElement",
+        "esri/layers/support/ExtentAndRotationGeoreference",
+        "esri/geometry/Extent",
         "esri/layers/support/LabelClass",
         "esri/Graphic",
         "esri/geometry/Polygon",
         "esri/geometry/Point",
         "esri/geometry/Circle",
+        "esri/geometry/geometryEngine",
         "esri/widgets/LayerList",
         "esri/widgets/Expand",
         "esri/widgets/Search",
-        "esri/widgets/ScaleBar"
+        "esri/widgets/ScaleBar",
+        "esri/widgets/Swipe"
       ], function (
-        Map, MapView, SceneView, GraphicsLayer, GeoJSONLayer, FeatureLayer, LabelClass, Graphic,
-        Polygon, Point, Circle, LayerList, Expand, Search, ScaleBar
+        Map, MapView, SceneView, GraphicsLayer, GeoJSONLayer, FeatureLayer, MediaLayer, ImageElement, ExtentAndRotationGeoreference, Extent, LabelClass, Graphic,
+        Polygon, Point, Circle, geometryEngine, LayerList, Expand, Search, ScaleBar, Swipe
       ) {
         arcgisModules = {
-          Map, MapView, SceneView, GraphicsLayer, GeoJSONLayer, FeatureLayer, LabelClass, Graphic,
-          Polygon, Point, Circle, LayerList, Expand, Search, ScaleBar
+          Map, MapView, SceneView, GraphicsLayer, GeoJSONLayer, FeatureLayer, MediaLayer, ImageElement, ExtentAndRotationGeoreference, Extent, LabelClass, Graphic,
+          Polygon, Point, Circle, geometryEngine, LayerList, Expand, Search, ScaleBar, Swipe
         };
 
         choroplethLayer = new GraphicsLayer({
@@ -2400,6 +2471,7 @@
           visible: layerVisibleState.pins
         });
         userLayer = new GraphicsLayer({ title: "📍 Vị trí của bạn", listMode: "hide" });
+        zone3711Layer = new GraphicsLayer({ title: "🎯 Khoanh vùng 3711/QĐ-BYT (200m/500m)", listMode: "show" });
         draftLayer = new GraphicsLayer({ title: "📍 Ghim đang chọn", listMode: "hide" });
 
         [
@@ -2436,6 +2508,7 @@
             hotspotLayer,
             pinsLayer,
             userLayer,
+            zone3711Layer,
             draftLayer
           ]
         });
@@ -2512,6 +2585,1643 @@
     initArcGIS();
     sendMessageToStreamlit("streamlit:componentReady", { apiVersion: 1 });
     setFrameHeight();
+  </script>
+  <script>
+    // =====================================================================
+    // V2 · ArcGIS = Phân tích Dịch tễ ↔ Môi trường (chỉ xem, điều khiển từ Streamlit)
+    //  - Nền đa giác = 1 yếu tố môi trường (Mưa đẳng trị 28 trạm / Ngập lụt tím / Aedes / Dân số...)
+    //  - Vòng tròn tỷ lệ + nhãn = ca nhiễm (2 kênh trực giao)
+    //  - Kéo rèm (Swipe): trái = ca nhiễm, phải = môi trường (kể cả MediaLayer mưa đẳng trị)
+    //  - 3D song biến: cao = ca nhiễm, màu = môi trường
+    //  - Bấm vào vùng: Bảng phân tích tương quan
+    // =====================================================================
+    let arcCfg = {};
+    let envLayer = null;
+    let caseFillLayer = null;
+    let rainMediaLayer = null;
+    let rainStationLayer = null;
+    let floodZoneLayer = null;
+    let floodSwipeLayer = null;
+    let lastFloodBlobUrl = null;
+    let circleLayer = null;
+    let unknownLayer = null;
+    let swipeWidget = null;
+    let regionStore = {};
+    let floodGraphicById = {};
+    let lastRenderSig = null;
+    let lastFramedEnv = null;
+    let legendState = null;
+    let statArrays = { cases: [], dens: [], aedes: [] };
+    let floodPanelCollapsed = false;
+
+    // 12 bậc màu đẳng trị mưa theo ảnh mẫu (xanh đậm -> xanh nhạt -> vàng -> cam -> đỏ gạch)
+    const RAIN_ISOHYET_RAMP = [
+      [8, 127, 71],
+      [28, 158, 89],
+      [152, 203, 168],
+      [201, 228, 209],
+      [232, 243, 227],
+      [246, 233, 165],
+      [247, 208, 96],
+      [246, 164, 68],
+      [242, 116, 48],
+      [223, 88, 25],
+      [204, 76, 15],
+      [190, 67, 10]
+    ];
+
+    const FLOOD_RAMP = [
+      [243, 232, 255],
+      [216, 180, 254],
+      [192, 132, 252],
+      [147, 51, 234],
+      [107, 33, 168]
+    ];
+
+    const ENV_META = {
+      rain: { label: "Lượng mưa đẳng trị", unit: "mm/tháng", fmt: (v) => Number(v).toFixed(0), ramp: RAIN_ISOHYET_RAMP },
+      flood: { label: "Nguy cơ ngập & triều cường", unit: "/100", fmt: (v) => Number(v).toFixed(0), ramp: FLOOD_RAMP },
+      aedes: { label: "Chỉ số thuận lợi muỗi Aedes", unit: "/100", fmt: (v) => Number(v).toFixed(0),
+        ramp: [[237, 248, 251], [179, 205, 227], [140, 150, 198], [136, 86, 167], [129, 15, 124]] },
+      density: { label: "Mật độ dân số", unit: "người/km²", fmt: (v) => Math.round(Number(v)).toLocaleString(),
+        ramp: [[240, 249, 232], [186, 228, 188], [123, 204, 196], [67, 162, 202], [8, 104, 172]] },
+      temp: { label: "Nhiệt độ TB", unit: "°C", fmt: (v) => Number(v).toFixed(1),
+        ramp: [[255, 255, 204], [254, 217, 118], [254, 178, 76], [253, 141, 60], [217, 95, 14]] },
+      humidity: { label: "Độ ẩm TB", unit: "%", fmt: (v) => Number(v).toFixed(0),
+        ramp: [[237, 248, 233], [186, 228, 179], [116, 196, 118], [49, 163, 84], [0, 109, 44]] },
+      forecast: { label: "Dự báo AI", unit: "ca", fmt: (v) => Number(v).toFixed(1),
+        ramp: [[242, 240, 247], [203, 201, 226], [158, 154, 200], [117, 107, 177], [84, 39, 143]] }
+    };
+    const CASE_RAMP = [[254, 229, 217], [252, 174, 145], [251, 106, 74], [222, 45, 38], [165, 15, 21]];
+    const NO_DATA_RGBA = [203, 213, 225, 0.55];
+    const FLOOD_ICON_URI = svgDataUri(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18">' +
+      '<polygon points="4,4 14,3 15,13 5,14" fill="rgba(147,51,234,0.35)" stroke="#7e22ce" stroke-width="1.6"/>' +
+      '<rect x="2.5" y="2.5" width="3" height="3" fill="#ffffff" stroke="#7e22ce" stroke-width="1"/>' +
+      '<rect x="12.5" y="1.5" width="3" height="3" fill="#ffffff" stroke="#7e22ce" stroke-width="1"/>' +
+      '<rect x="13.5" y="11.5" width="3" height="3" fill="#ffffff" stroke="#7e22ce" stroke-width="1"/>' +
+      '<rect x="3.5" y="12.5" width="3" height="3" fill="#ffffff" stroke="#7e22ce" stroke-width="1"/>' +
+      '</svg>'
+    );
+
+    function isNum(v) { return v !== null && v !== undefined && v !== "" && isFinite(Number(v)); }
+
+    function quantileBreaks(vals, n) {
+      const v = vals.filter(isNum).map(Number).sort((a, b) => a - b);
+      if (!v.length) return null;
+      const mn = v[0];
+      const mx = v[v.length - 1];
+      if (mx === mn) return [mn, mn + 1];
+      const br = [mn];
+      for (let i = 1; i < n; i++) {
+        const q = v[Math.min(v.length - 1, Math.floor((i * v.length) / n))];
+        if (q > br[br.length - 1]) br.push(q);
+      }
+      if (br[br.length - 1] < mx) br.push(mx);
+      return br;
+    }
+
+    function computeNiceRainBreaks(stations) {
+      const vals = (stations || []).map((s) => s.rain_mm).filter(isNum).map(Number);
+      if (!vals.length) return [0, 20, 40, 60, 80, 100, 120, 140, 160, 180, 200, 220, 240];
+      const mn = Math.min(...vals);
+      const mx = Math.max(...vals);
+      const span = Math.max(12, mx - mn);
+      const candidates = [1, 2, 5, 10, 15, 20, 25, 30, 40, 50, 75, 100];
+      let step = candidates[candidates.length - 1];
+      let b0 = 0;
+      for (const s of candidates) {
+        const start = Math.max(0, Math.floor(mn / s) * s);
+        if (start + 12 * s >= mx) {
+          step = s;
+          b0 = start;
+          break;
+        }
+      }
+      const breaks = [];
+      for (let i = 0; i <= 12; i++) breaks.push(Number((b0 + i * step).toFixed(1)));
+      return breaks;
+    }
+
+    function pickRamp(ramp, i, k) {
+      if (k <= 1) return ramp[Math.floor(ramp.length / 2)];
+      return ramp[Math.round((i * (ramp.length - 1)) / (k - 1))];
+    }
+
+    function buildClassInfos(breaks, ramp, alpha, fmt, zeroClass) {
+      const infos = [];
+      const outline = { color: [255, 255, 255, 0.9], width: 0.8 };
+      if (zeroClass) {
+        infos.push({
+          minValue: -0.000001, maxValue: 0.000000001, label: "0",
+          symbol: { type: "simple-fill", color: [254, 240, 217, alpha], outline: outline }
+        });
+      }
+      if (breaks) {
+        const k = breaks.length - 1;
+        for (let i = 0; i < k; i++) {
+          const lo = zeroClass ? Math.max(breaks[i], 0.000000002) : (i === 0 ? breaks[i] : breaks[i] + 0.000000001);
+          const c = pickRamp(ramp, i, k);
+          infos.push({
+            minValue: lo, maxValue: breaks[i + 1],
+            label: fmt(breaks[i]) + " – " + fmt(breaks[i + 1]),
+            symbol: { type: "simple-fill", color: [c[0], c[1], c[2], alpha], outline: outline }
+          });
+        }
+      }
+      return infos;
+    }
+
+    function colorForEnv(value, breaks, ramp, alpha) {
+      if (!isNum(value) || Number(value) < 0 || !breaks) return NO_DATA_RGBA;
+      const k = breaks.length - 1;
+      let idx = k - 1;
+      for (let i = 0; i < k; i++) { if (Number(value) <= breaks[i + 1]) { idx = i; break; } }
+      const c = pickRamp(ramp, idx, k);
+      return [c[0], c[1], c[2], alpha == null ? 0.82 : alpha];
+    }
+
+    function envValueOf(info, key) {
+      switch (key) {
+        case "rain": return info.rain_mm;
+        case "flood": return info.flood_score;
+        case "aedes": return info.aedes_score;
+        case "density": return info.density_2025;
+        case "temp": return info.temp_mean;
+        case "humidity": return info.humidity_mean;
+        case "forecast": return info.forecast_cases;
+        default: return null;
+      }
+    }
+
+    function fmtCase(v, useInc) {
+      return useInc ? Number(v).toFixed(1) + "/100k" : Math.round(Number(v)).toLocaleString() + " ca";
+    }
+
+    function rank(arr, v) {
+      if (!arr.length || !isNum(v)) return null;
+      let less = 0, eq = 0;
+      arr.forEach((x) => { if (x < v) less++; else if (x === v) eq++; });
+      return (less + 0.5 * eq) / arr.length;
+    }
+
+    function levelWord(p) {
+      if (p === null) return "chưa có dữ liệu";
+      if (p >= 0.75) return "cao";
+      if (p >= 0.4) return "trung bình";
+      return "thấp";
+    }
+
+    function createUnknownBadgeSvg(n) {
+      const txt = escapeXml("+" + Number(n).toLocaleString() + " ca chưa rõ phường");
+      const w = 128;
+      return svgDataUri(
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="22" viewBox="0 0 ${w} 22">` +
+        `<rect x="1" y="1" width="${w - 2}" height="20" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="1.4"/>` +
+        `<text x="${w / 2}" y="14.5" text-anchor="middle" font-family="Arial,sans-serif" font-size="10" font-weight="700" fill="#92400e">${txt}</text>` +
+        `</svg>`
+      );
+    }
+
+    function buildHcmcCirclePopupHtml(cfg) {
+      const weeks = Array.isArray(cfg.weeks_detail) ? cfg.weeks_detail : [];
+      const valHtml = cfg.has_data
+        ? `<b style="color:#c2410c;font-size:15px;">${escapeHtml(cfg.cases_formatted)} ca</b>`
+        : `<b style="color:#c2410c;">Chưa có số liệu</b>`;
+      const ytdHtml = cfg.ytd_cumulative != null
+        ? `<p><b>Tích lũy từ đầu năm:</b> ${escapeHtml(cfg.ytd_formatted)} ca</p>`
+        : "";
+      const scopeHtml = cfg.boundary_scope ? `<p><b>Địa bàn:</b> ${escapeHtml(cfg.boundary_scope)}</p>` : "";
+      const momHtml = cfg.mom_note ? `<p><b>Đối chiếu tháng trước:</b> ${escapeHtml(cfg.mom_note)}</p>` : "";
+      const weeksHtml = weeks.length
+        ? `<table style="width:100%;border-collapse:collapse;margin-top:6px;font-size:11.5px;">` +
+          `<thead><tr style="background:#f8fafc;"><th style="text-align:left;padding:3px;">Tuần</th><th style="text-align:left;padding:3px;">Thời gian</th><th style="text-align:left;padding:3px;">Ca tuần</th><th style="text-align:left;padding:3px;">Tích lũy</th></tr></thead><tbody>` +
+          weeks.map((w) => {
+            const dt = (w.from_date && w.to_date) ? `${escapeHtml(w.from_date.slice(0, 5))}–${escapeHtml(w.to_date.slice(0, 5))}` : "—";
+            return `<tr><td style="padding:3px;border-bottom:1px solid #e2e8f0;">T${escapeHtml(w.week)}</td><td style="padding:3px;border-bottom:1px solid #e2e8f0;">${dt}</td><td style="padding:3px;border-bottom:1px solid #e2e8f0;"><b>${escapeHtml(w.cases_formatted)}</b></td><td style="padding:3px;border-bottom:1px solid #e2e8f0;">${escapeHtml(w.cum_formatted)}</td></tr>`;
+          }).join("") +
+          `</tbody></table>`
+        : "";
+      return (
+        `<div style="font-size:12.5px;line-height:1.45;">` +
+        `<p><b>Số ca ghi nhận:</b> ${valHtml} <small>(${escapeHtml(cfg.sublabel || "")})</small></p>` +
+        ytdHtml + scopeHtml + momHtml + weeksHtml +
+        `<p style="margin-top:6px;"><small>Nguồn: ${escapeHtml(cfg.source_label || "HCDC & Sở Y tế TP.HCM")}</small></p></div>`
+      );
+    }
+
+    function renderHcmcTotalCircle(circleCfg) {
+      const anchorEl = document.getElementById("hcmc-total-circle-anchor");
+      const dockEl = document.getElementById("hcmc-total-circle-dock");
+      const popEl = document.getElementById("hcmc-circle-detail-popover");
+      if (!anchorEl || !dockEl || !popEl) return;
+
+      if (!circleCfg) {
+        anchorEl.classList.remove("open");
+        popEl.classList.remove("open");
+        return;
+      }
+
+      const r = Math.max(54, Math.min(68, Number(circleCfg.radius_px || 60)));
+      const diam = Math.round(r * 2);
+      dockEl.style.width = diam + "px";
+      dockEl.style.height = diam + "px";
+      dockEl.className = "hcmc-total-circle" + (circleCfg.has_data ? "" : " no-data");
+
+      const mainTxt = circleCfg.has_data ? `${escapeHtml(circleCfg.cases_formatted)} ca` : "Chưa có số liệu";
+      dockEl.innerHTML =
+        `<span class="hcmc-tc-top">TP.HCM · ${escapeHtml(circleCfg.period_label || "")}</span>` +
+        `<span class="hcmc-tc-val">${mainTxt}</span>` +
+        `<span class="hcmc-tc-sub">${escapeHtml(circleCfg.sublabel || "")}</span>`;
+
+      const tipTxt = circleCfg.has_data
+        ? `Tổng ca TP.HCM (${circleCfg.period_label}): ${circleCfg.cases_formatted} ca · ${circleCfg.sublabel} (Bấm để xem từng tuần)`
+        : `TP.HCM (${circleCfg.period_label}): Chưa có số liệu`;
+      dockEl.setAttribute("title", tipTxt);
+
+      popEl.innerHTML =
+        `<div class="hcmc-pop-hdr">` +
+        `<span>🟠 Tổng ca SXH TP.HCM · ${escapeHtml(circleCfg.period_label || "")}</span>` +
+        `<button type="button" id="hcmc-popover-close" class="hcmc-pop-close" title="Đóng">✕</button>` +
+        `</div>` +
+        buildHcmcCirclePopupHtml(circleCfg);
+
+      const closePopBtn = document.getElementById("hcmc-popover-close");
+      if (closePopBtn) {
+        closePopBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          popEl.classList.remove("open");
+        });
+      }
+      anchorEl.classList.add("open");
+    }
+
+    // ---------- Web Mercator & Isohyet Rain Contour MediaLayer ----------
+    const MERC_R = 6378137.0;
+    function lonLatToMerc(lon, lat) {
+      const clat = Math.max(-85.051128, Math.min(85.051128, Number(lat)));
+      const x = MERC_R * (Number(lon) * Math.PI / 180.0);
+      const y = MERC_R * Math.log(Math.tan(Math.PI / 4.0 + (clat * Math.PI / 360.0)));
+      return [x, y];
+    }
+
+    function extractPolygonPaths(feats, mainlandOnly) {
+      const polys = [];
+      let xmin = Infinity, xmax = -Infinity, ymin = Infinity, ymax = -Infinity;
+      const pushPoly = (polyRings) => {
+        if (!polyRings || !polyRings.length || !polyRings[0].length) return;
+        let maxLat = -90;
+        for (const pt of polyRings[0]) {
+          if (pt[1] > maxLat) maxLat = pt[1];
+        }
+        if (mainlandOnly && maxLat < 10.20) return;
+        const mercRings = [];
+        for (const ring of polyRings) {
+          const mRing = [];
+          for (const pt of ring) {
+            const [mx, my] = lonLatToMerc(pt[0], pt[1]);
+            mRing.push([mx, my]);
+            if (mx < xmin) xmin = mx;
+            if (mx > xmax) xmax = mx;
+            if (my < ymin) ymin = my;
+            if (my > ymax) ymax = my;
+          }
+          mercRings.push(mRing);
+        }
+        polys.push(mercRings);
+      };
+      (feats || []).forEach((f) => {
+        const g = f && f.geometry;
+        if (!g || !g.coordinates) return;
+        if (g.type === "Polygon") pushPoly(g.coordinates);
+        else if (g.type === "MultiPolygon") g.coordinates.forEach(pushPoly);
+      });
+      if (!polys.length || !isFinite(xmin)) return null;
+      return { polys, xmin, xmax, ymin, ymax };
+    }
+
+    function buildRainContourMediaLayer(feats, stations, isHcmcScope, rainBreaks) {
+      const { MediaLayer, ImageElement, ExtentAndRotationGeoreference, Extent } = arcgisModules;
+      if (!MediaLayer || !ImageElement || !ExtentAndRotationGeoreference || !Extent) return null;
+      if (!feats || !feats.length || !stations || !stations.length) return null;
+
+      let geomInfo = extractPolygonPaths(feats, isHcmcScope);
+      if (!geomInfo && isHcmcScope) geomInfo = extractPolygonPaths(feats, false);
+      if (!geomInfo) return null;
+
+      const { polys, xmin, xmax, ymin, ymax } = geomInfo;
+      const dx = Math.max(1000, xmax - xmin);
+      const dy = Math.max(1000, ymax - ymin);
+      const maxDim = 420;
+      const W = dx >= dy ? maxDim : Math.max(120, Math.round(maxDim * (dx / dy)));
+      const H = dy >= dx ? maxDim : Math.max(120, Math.round(maxDim * (dy / dx)));
+
+      const stMerc = stations
+        .filter((s) => s.lat != null && s.lon != null && isNum(s.rain_mm))
+        .map((s) => {
+          const [sx, sy] = lonLatToMerc(s.lon, s.lat);
+          return { sx, sy, v: Number(s.rain_mm) };
+        });
+      if (!stMerc.length) return null;
+
+      const fieldCanvas = document.createElement("canvas");
+      fieldCanvas.width = W;
+      fieldCanvas.height = H;
+      const fCtx = fieldCanvas.getContext("2d");
+      const imgData = fCtx.createImageData(W, H);
+      const px = imgData.data;
+
+      // Smoothing radius ~ 1.4% kích thước vùng giúp đường đẳng trị mượt tự nhiên
+      const eps = Math.pow(Math.max(dx, dy) * 0.014, 2);
+      const b0 = rainBreaks[0];
+      const step = Math.max(0.1, rainBreaks[1] - rainBreaks[0]);
+      const nBands = RAIN_ISOHYET_RAMP.length;
+      const nSt = stMerc.length;
+
+      for (let py = 0; py < H; py++) {
+        const my = ymax - ((py + 0.5) / H) * dy;
+        for (let pxx = 0; pxx < W; pxx++) {
+          const mx = xmin + ((pxx + 0.5) / W) * dx;
+          let numAcc = 0;
+          let denAcc = 0;
+          for (let i = 0; i < nSt; i++) {
+            const dxS = mx - stMerc[i].sx;
+            const dyS = my - stMerc[i].sy;
+            const d2 = dxS * dxS + dyS * dyS + eps;
+            const w = 1.0 / (d2 * Math.sqrt(Math.sqrt(d2))); // exponent -1.25 -> power 2.5
+            numAcc += w * stMerc[i].v;
+            denAcc += w;
+          }
+          const val = denAcc > 0 ? numAcc / denAcc : b0;
+          let band = Math.floor((val - b0) / step);
+          if (band < 0) band = 0;
+          if (band >= nBands) band = nBands - 1;
+          const col = RAIN_ISOHYET_RAMP[band];
+          const idx = (py * W + pxx) * 4;
+          px[idx] = col[0];
+          px[idx + 1] = col[1];
+          px[idx + 2] = col[2];
+          px[idx + 3] = 232;
+        }
+      }
+      fCtx.putImageData(imgData, 0, 0);
+
+      // Mask chính xác theo đa giác ranh giới trên cùng hệ Web Mercator
+      const maskCanvas = document.createElement("canvas");
+      maskCanvas.width = W;
+      maskCanvas.height = H;
+      const mCtx = maskCanvas.getContext("2d");
+      mCtx.fillStyle = "#000000";
+      for (const rings of polys) {
+        mCtx.beginPath();
+        for (const ring of rings) {
+          for (let j = 0; j < ring.length; j++) {
+            const cx = ((ring[j][0] - xmin) / dx) * W;
+            const cy = ((ymax - ring[j][1]) / dy) * H;
+            if (j === 0) mCtx.moveTo(cx, cy);
+            else mCtx.lineTo(cx, cy);
+          }
+          mCtx.closePath();
+        }
+        mCtx.fill("evenodd");
+      }
+
+      fCtx.globalCompositeOperation = "destination-in";
+      fCtx.drawImage(maskCanvas, 0, 0);
+
+      const dataUrl = fieldCanvas.toDataURL("image/png");
+      const extent = new Extent({
+        xmin: xmin, ymin: ymin, xmax: xmax, ymax: ymax,
+        spatialReference: { wkid: 3857 }
+      });
+      const imgEl = new ImageElement({
+        image: dataUrl,
+        georeference: new ExtentAndRotationGeoreference({ extent: extent })
+      });
+      return new MediaLayer({
+        title: "🌧️ Bề mặt mưa đẳng trị (12 dải)",
+        source: [imgEl],
+        opacity: 0.90,
+        visible: true
+      });
+    }
+
+    // ---------- Layers ----------
+    function clearRegionLayers() {
+      if (swipeWidget) {
+        try { if (activeView) activeView.ui.remove(swipeWidget); } catch (_) {}
+        try { swipeWidget.destroy(); } catch (_) {}
+        swipeWidget = null;
+      }
+      [geoChoroplethLayer, caseFillLayer, rainMediaLayer, floodSwipeLayer].forEach((lyr) => {
+        if (lyr) { try { mapObj.remove(lyr); } catch (_) {} }
+      });
+      geoChoroplethLayer = null;
+      envLayer = null;
+      caseFillLayer = null;
+      rainMediaLayer = null;
+      floodSwipeLayer = null;
+      geoChoroplethLayerView = null;
+      if (lastGeoBlobUrl) {
+        try { URL.revokeObjectURL(lastGeoBlobUrl); } catch (_) {}
+        lastGeoBlobUrl = null;
+      }
+      if (lastFloodBlobUrl) {
+        try { URL.revokeObjectURL(lastFloodBlobUrl); } catch (_) {}
+        lastFloodBlobUrl = null;
+      }
+      if (choroplethLayer) choroplethLayer.removeAll();
+      if (circleLayer) circleLayer.removeAll();
+      if (unknownLayer) unknownLayer.removeAll();
+      if (rainStationLayer) rainStationLayer.removeAll();
+      if (floodZoneLayer) floodZoneLayer.removeAll();
+      if (adminBoundaryLayer) adminBoundaryLayer.removeAll();
+      if (riskMapLayer) riskMapLayer.removeAll();
+      if (populationOverlayLayer) populationOverlayLayer.removeAll();
+      if (weatherOverlayLayer && weatherOverlayLayer.removeAll) weatherOverlayLayer.removeAll();
+      floodGraphicById = {};
+      lastWeatherRenderKey = null;
+      lastPopRenderKey = null;
+      lastRiskRenderKey = null;
+    }
+
+    function enforceLayerZOrder() {
+      if (!mapObj) return;
+      const ordered = [
+        rainMediaLayer,
+        geoChoroplethLayer,
+        caseFillLayer,
+        choroplethLayer,
+        floodSwipeLayer,
+        floodZoneLayer,
+        rainStationLayer,
+        circleLayer,
+        heatmapLayer,
+        unknownLayer,
+        historicalOutbreakLayer,
+        hotspotLayer,
+        pinsLayer,
+        hoverHighlightLayer,
+        userLayer,
+        zone3711Layer,
+        draftLayer
+      ].filter((lyr) => lyr && mapObj.layers.includes(lyr));
+      ordered.forEach((lyr, idx) => {
+        try { mapObj.reorder(lyr, idx); } catch (_) {}
+      });
+    }
+
+    function rebuildRegionLayers(args, ext) {
+      const { Graphic, Polygon, Point, GeoJSONLayer } = arcgisModules;
+      clearRegionLayers();
+      clearHoverHighlight();
+      closeInspector();
+
+      if (!floodZoneLayer) {
+        floodZoneLayer = new arcgisModules.GraphicsLayer({ title: "🌊 Vùng ngập lụt & triều cường", listMode: "hide" });
+        mapObj.add(floodZoneLayer);
+      }
+      if (!rainStationLayer) {
+        rainStationLayer = new arcgisModules.GraphicsLayer({ title: "📍 Trạm đo mưa đa nguồn", listMode: "hide" });
+        mapObj.add(rainStationLayer);
+      }
+      if (!circleLayer) {
+        circleLayer = new arcgisModules.GraphicsLayer({ title: "Vòng tròn ca nhiễm", listMode: "hide" });
+        mapObj.add(circleLayer);
+      }
+      if (!unknownLayer) {
+        unknownLayer = new arcgisModules.GraphicsLayer({ title: "Ca chưa rõ phường", listMode: "hide" });
+        mapObj.add(unknownLayer);
+      }
+
+      const feats = (args.geojson_data && args.geojson_data.features) || [];
+      const values = args.choropleth_values || {};
+      const envKey = ENV_META[arcCfg.env_metric] ? arcCfg.env_metric : "rain";
+      const meta = ENV_META[envKey];
+      const step = String(arcCfg.forecast_step || 1);
+      const fcRegions = ((((ext.risk_forecast || {}).steps || {})[step]) || {}).regions || {};
+      const rainField = ext.rain_field || {};
+      const rainStations = Array.isArray(rainField.stations) ? rainField.stations : [];
+      const isHcmcScope = Boolean(ext.flood_zones_geojson) || (rainField.scope === "hcmc");
+      const rainBreaks = envKey === "rain" ? computeNiceRainBreaks(rainStations) : null;
+
+      regionStore = {};
+      const rows = [];
+      feats.forEach((feat, idx) => {
+        const props = feat.properties || {};
+        const key = getGeoFeatureKey(props);
+        const info = Object.assign({}, values[key] || {});
+        const fc = fcRegions[key] || fcRegions[props.district || ""];
+        info.forecast_cases = fc ? Number(fc.predicted_cases) : null;
+        info.forecast_tier = fc ? fc.tier_label : null;
+        info.region_name = key;
+        info.has_data = values[key] !== undefined;
+        regionStore[key] = info;
+        rows.push({ feat: feat, key: key, info: info, idx: idx });
+      });
+
+      const hcmcCircle = args.hcmc_case_circle || null;
+      const wantInc = !hcmcCircle && arcCfg.case_metric === "incidence";
+      const useInc = wantInc && rows.some((r) => isNum(r.info.incidence_rate));
+      rows.forEach((r) => {
+        const v = r.info.hide_region_cases
+          ? (isNum(r.info.trend_magnitude) ? Number(r.info.trend_magnitude) : 0)
+          : (useInc ? r.info.incidence_rate : r.info.cases);
+        r.caseVal = isNum(v) ? Number(v) : 0;
+        const ev = envValueOf(r.info, envKey);
+        r.envVal = isNum(ev) ? Number(ev) : -1;
+      });
+
+      const envBreaks = envKey === "rain" ? rainBreaks : quantileBreaks(rows.map((r) => r.envVal).filter((v) => v >= 0), 5);
+      const positives = rows.map((r) => r.caseVal).filter((v) => v > 0);
+      const caseBreaks = quantileBreaks(positives, 5);
+      const maxCase = positives.length ? Math.max(...positives) : 1;
+
+      statArrays = {
+        cases: rows.map((r) => r.caseVal),
+        dens: rows.map((r) => r.info.density_2025).filter(isNum).map(Number),
+        aedes: rows.map((r) => r.info.aedes_score).filter(isNum).map(Number)
+      };
+
+      // Thử dựng bề mặt nội suy đẳng trị mưa MediaLayer (chuẩn Ảnh 2)
+      let hasRainSurface = false;
+      if (envKey === "rain" && rainStations.length && feats.length) {
+        try {
+          rainMediaLayer = buildRainContourMediaLayer(feats, rainStations, isHcmcScope, rainBreaks);
+          if (rainMediaLayer) {
+            mapObj.add(rainMediaLayer);
+            hasRainSurface = true;
+          }
+        } catch (err) {
+          rainMediaLayer = null;
+          hasRainSurface = false;
+        }
+      }
+
+      const floodFocusHcmc = (envKey === "flood" && isHcmcScope && Boolean(ext.flood_zones_geojson));
+
+      legendState = {
+        envKey: envKey, envBreaks: envBreaks, caseBreaks: caseBreaks, useInc: useInc,
+        fallbackCases: wantInc && !useInc, maxCase: maxCase,
+        hasUnknown: !hcmcCircle && Array.isArray(ext.unknown_ward_badges) && ext.unknown_ward_badges.length > 0,
+        compare: arcCfg.compare_mode, noEnv: !envBreaks,
+        hasRainSurface: hasRainSurface,
+        rainPeriod: rainField.period_label || arcCfg.period_label || "",
+        rainSources: rainField.sources_summary || "",
+        floodFocusHcmc: floodFocusHcmc,
+        hcmcCircle: hcmcCircle
+      };
+
+      // 2D GeoJSONLayer: khi đã có rainMediaLayer hoặc đang xem vùng ngập đường phố TP.HCM,
+      // giữ fill trong suốt (0.01) để vẫn hover/click mở bảng phân tích tương quan bình thường!
+      const geoFeatures = rows.map((r) => ({
+        type: "Feature",
+        geometry: r.feat.geometry,
+        properties: { oid: r.idx + 1, region_name: r.key, env_value: r.envVal, case_value: r.caseVal }
+      }));
+      const blob = new Blob([JSON.stringify({ type: "FeatureCollection", features: geoFeatures })], { type: "application/json" });
+      lastGeoBlobUrl = URL.createObjectURL(blob);
+      const fields = [
+        { name: "oid", type: "oid" },
+        { name: "region_name", type: "string" },
+        { name: "env_value", type: "double" },
+        { name: "case_value", type: "double" }
+      ];
+
+      let envRenderer;
+      if (hasRainSurface || floodFocusHcmc) {
+        envRenderer = {
+          type: "simple",
+          symbol: {
+            type: "simple-fill",
+            color: [0, 0, 0, 0.01],
+            outline: { color: [71, 85, 105, hasRainSurface ? 0.30 : 0.28], width: 0.65 }
+          }
+        };
+      } else {
+        const nodata = {
+          minValue: -1.5, maxValue: -0.5, label: "Không có dữ liệu",
+          symbol: { type: "simple-fill", color: NO_DATA_RGBA, outline: { color: [255, 255, 255, 0.9], width: 0.8 } }
+        };
+        const envInfos = [nodata].concat(buildClassInfos(envBreaks, meta.ramp, 0.82, meta.fmt, false));
+        envRenderer = {
+          type: "class-breaks", field: "env_value",
+          defaultSymbol: { type: "simple-fill", color: NO_DATA_RGBA, outline: { color: [255, 255, 255, 0.9], width: 0.8 } },
+          classBreakInfos: envInfos
+        };
+      }
+
+      const caseInfos = buildClassInfos(caseBreaks, CASE_RAMP, 0.82, (v) => (useInc ? Number(v).toFixed(1) : Math.round(v)), true);
+      envLayer = new GeoJSONLayer({
+        url: lastGeoBlobUrl,
+        title: "Nền môi trường: " + meta.label,
+        objectIdField: "oid",
+        outFields: ["*"],
+        fields: fields,
+        popupEnabled: false,
+        visible: viewMode === "2d",
+        renderer: envRenderer
+      });
+      caseFillLayer = new GeoJSONLayer({
+        url: lastGeoBlobUrl,
+        title: "Nền ca nhiễm",
+        objectIdField: "oid",
+        outFields: ["*"],
+        fields: fields,
+        popupEnabled: false,
+        visible: false,
+        renderer: {
+          type: "class-breaks", field: "case_value",
+          defaultSymbol: { type: "simple-fill", color: NO_DATA_RGBA, outline: { color: [255, 255, 255, 0.9], width: 0.8 } },
+          classBreakInfos: caseInfos
+        }
+      });
+      geoChoroplethLayer = envLayer;
+      mapObj.add(envLayer);
+      mapObj.add(caseFillLayer);
+
+      // Vòng tròn tỷ lệ + nhãn ca nhiễm (2D) & khối 3D song biến
+      lastGeoFeaturesRef = [];
+      const labelLimit = rows.length > 220;
+      rows.forEach((r) => {
+        const rings = geojsonGeometryToRings(r.feat.geometry);
+        if (!rings.length) return;
+        const poly = new Polygon({ rings: rings, spatialReference: { wkid: 4326 } });
+        lastGeoFeaturesRef.push({ key: r.key, props: r.feat.properties || {}, info: r.info, poly: poly });
+
+        if (viewMode === "3d") {
+          const zoomScale = Number(args.zoom || 10) <= 7 ? 14 : 1;
+          const h = r.caseVal > 0 ? (350 + 9000 * Math.sqrt(r.caseVal / maxCase)) * zoomScale : 120 * zoomScale;
+          const col = colorForEnv(r.envVal, envBreaks, meta.ramp, 0.84);
+          choroplethLayer.add(new Graphic({
+            geometry: poly,
+            symbol: {
+              type: "polygon-3d",
+              symbolLayers: [{
+                type: "extrude", size: h, material: { color: col },
+                edges: { type: "solid", color: [255, 255, 255, 0.95], size: 1 }
+              }]
+            },
+            attributes: { region_name: r.key }
+          }));
+          return;
+        }
+
+        if (hcmcCircle || r.info.hide_region_cases) return;
+        if (r.caseVal <= 0) return;
+        let pt = null;
+        try { pt = poly.centroid; } catch (_) {}
+        if (!pt && r.info.center_lat != null) pt = new Point({ longitude: r.info.center_lon, latitude: r.info.center_lat });
+        if (!pt) return;
+        const size = 12 + 38 * Math.sqrt(r.caseVal / maxCase);
+        circleLayer.add(new Graphic({
+          geometry: pt,
+          symbol: {
+            type: "simple-marker", style: "circle", size: size,
+            color: [190, 18, 60, 0.50], outline: { color: [255, 255, 255, 0.95], width: 1.5 }
+          },
+          attributes: { region_name: r.key }
+        }));
+        if (!labelLimit) {
+          circleLayer.add(new Graphic({
+            geometry: pt,
+            symbol: {
+              type: "text", text: fmtCase(r.caseVal, useInc), color: [127, 0, 32, 1],
+              haloColor: [255, 255, 255, 0.95], haloSize: 2, yoffset: -(size / 2 + 8),
+              font: { size: 10.5, weight: "bold", family: "Arial, sans-serif" }
+            },
+            attributes: { region_name: r.key }
+          }));
+        }
+      });
+
+      // Chấm đen + nhãn 28 trạm mưa (chuẩn Ảnh 2)
+      renderRainStationsLayer(rainField);
+
+      // Đa giác tím vùng ngập lụt & triều cường (chuẩn Ảnh 1)
+      renderFloodZonesLayer(ext);
+
+      // Huy hiệu ca chưa gắn được phường (bỏ qua khi dùng chế độ tổng ca TP.HCM)
+      if (!hcmcCircle) {
+        (ext.unknown_ward_badges || []).forEach((b) => {
+          if (b.lat == null || b.lon == null) return;
+          unknownLayer.add(new Graphic({
+            geometry: new Point({ longitude: Number(b.lon), latitude: Number(b.lat) }),
+            symbol: { type: "picture-marker", url: createUnknownBadgeSvg(b.cases), width: "128px", height: "22px", yoffset: 22 },
+            attributes: { name: b.name },
+            popupTemplate: {
+              title: "ℹ️ Ca chưa gắn được phường — {name}",
+              content: `<p><b>${Number(b.cases).toLocaleString()} ca</b> của quận này có phường ghi là "Chưa rõ" hoặc không khớp ranh giới phường hiện hành. ` +
+                `Các ca vẫn được tính trong tổng quận, không phân bổ giả định vào phường nào.</p>`
+            }
+          }));
+        });
+      }
+
+      if (viewMode === "3d") {
+        choroplethLayer.visible = true;
+        envLayer.visible = false;
+        circleLayer.visible = false;
+      } else {
+        choroplethLayer.visible = false;
+        circleLayer.visible = true;
+      }
+      enforceLayerZOrder();
+      applySwipe();
+    }
+
+    function renderRainStationsLayer(rainField) {
+      const { Graphic, Point } = arcgisModules;
+      if (!rainStationLayer) return;
+      rainStationLayer.removeAll();
+      const stations = Array.isArray(rainField.stations) ? rainField.stations : [];
+      stations.forEach((s) => {
+        if (s.lat == null || s.lon == null) return;
+        const pt = new Point({ longitude: Number(s.lon), latitude: Number(s.lat) });
+        const name = String(s.station || "");
+        const popupHtml =
+          `<div style="font-size:12.5px;line-height:1.5;">` +
+          `<p><b>Khu vực:</b> ${escapeHtml(s.subregion || name)} · <b>Kỳ:</b> ${escapeHtml(s.period_label || "")}</p>` +
+          `<p><b>Tổng lượng mưa tháng:</b> <b>${Number(s.rain_mm || 0).toFixed(1)} mm</b></p>` +
+          `<p><b>Ngày mưa cực đại:</b> ${Number(s.max_daily_rain_mm || 0).toFixed(1)} mm · <b>Số ngày mưa lớn (≥20mm):</b> ${Number(s.heavy_rain_days || 0)} ngày</p>` +
+          `<p><b>Nhiệt độ / Độ ẩm TB:</b> ${Number(s.temp_c || 0).toFixed(1)} °C · ${Number(s.humidity_pct || 0).toFixed(0)}%</p>` +
+          `<p><small>Nguồn tổng hợp: ${escapeHtml(s.sources || "")}</small></p></div>`;
+        rainStationLayer.add(new Graphic({
+          geometry: pt,
+          symbol: {
+            type: "simple-marker", style: "circle", size: 5.5,
+            color: [15, 23, 42, 0.96], outline: { color: [255, 255, 255, 0.9], width: 1 }
+          },
+          attributes: { _isRainStation: true, name: name },
+          popupTemplate: { title: `🌧️ Trạm ${escapeHtml(name)} (${Number(s.rain_mm || 0).toFixed(1)} mm)`, content: popupHtml }
+        }));
+        rainStationLayer.add(new Graphic({
+          geometry: pt,
+          symbol: {
+            type: "text", text: name, color: [15, 23, 42, 0.96],
+            haloColor: [255, 255, 255, 0.88], haloSize: 1.5,
+            xoffset: 7, yoffset: 0, horizontalAlignment: "left",
+            font: { size: 9.8, weight: "bold", family: "Georgia, 'Times New Roman', serif" }
+          },
+          attributes: { _bgGraphic: true, name: name }
+        }));
+      });
+    }
+
+    function floodSymbolForStatus(statusKey) {
+      if (statusKey === "severe") {
+        return {
+          type: "simple-fill",
+          color: [126, 34, 206, 0.38],
+          outline: { color: [107, 33, 168, 1], width: 3.0 }
+        };
+      }
+      if (statusKey === "moderate") {
+        return {
+          type: "simple-fill",
+          color: [147, 51, 234, 0.25],
+          outline: { color: [126, 34, 206, 0.95], width: 2.4 }
+        };
+      }
+      return {
+        type: "simple-fill",
+        color: [192, 132, 252, 0.14],
+        outline: { color: [147, 51, 234, 0.78], width: 1.6, style: "dash" }
+      };
+    }
+
+    function renderFloodZonesLayer(ext) {
+      const { Graphic, Polygon } = arcgisModules;
+      if (!floodZoneLayer) return;
+      floodZoneLayer.removeAll();
+      floodGraphicById = {};
+      const gj = ext && ext.flood_zones_geojson;
+      const feats = (gj && Array.isArray(gj.features)) ? gj.features : [];
+      feats.forEach((feat) => {
+        const p = feat.properties || {};
+        const rings = geojsonGeometryToRings(feat.geometry);
+        if (!rings.length) return;
+        const poly = new Polygon({ rings: rings, spatialReference: { wkid: 4326 } });
+        const stCol = p.status_key === "severe" ? "#7e22ce" : (p.status_key === "moderate" ? "#9333ea" : "#a855f7");
+        const popupHtml =
+          `<div style="font-size:12.5px;line-height:1.5;">` +
+          `<p><b>Quận/Huyện:</b> ${escapeHtml(p.district || "")} · <b>Trạng thái (${escapeHtml(p.period_label || "")}):</b> ` +
+          `<span style="display:inline-block;padding:1px 8px;border-radius:999px;background:${stCol};color:#fff;font-weight:700;">${escapeHtml(p.status_label || "")}</span></p>` +
+          `<p><b>Nguyên nhân chính:</b> ${escapeHtml(p.cause_label || "")} (Cao trình ~${Number(p.elevation_m || 1.0).toFixed(1)}m · Triều: ${Math.round(Number(p.tide_factor || 0.5) * 100)}%)</p>` +
+          `<p><b>Mưa trạm ${escapeHtml(p.nearest_station || "")}:</b> <b>${Number(p.rain_mm || 0).toFixed(1)} mm/tháng</b> · Ngày cực đại: ${Number(p.max_daily_rain_mm || 0).toFixed(1)} mm (${Number(p.heavy_rain_days || 0)} ngày mưa lớn)</p>` +
+          `<p><b>Độ sâu ước tính:</b> ~${Number(p.est_depth_cm || 0)} cm · <b>Điểm ngập:</b> ${Number(p.flood_score || 0).toFixed(0)}/100</p>` +
+          `<p><b>Ca SXH tại ${escapeHtml(p.district || "quận")}:</b> <b>${Number(p.district_cases || 0).toLocaleString()} ca</b></p>` +
+          (p.dengue_note ? `<p><b>Liên hệ dịch tễ:</b> ${escapeHtml(p.dengue_note)}</p>` : "") +
+          `<p><small>Nguồn: ${escapeHtml(p.source_ref || "")} + ${escapeHtml(p.station_sources || "")}</small></p></div>`;
+
+        const g = new Graphic({
+          geometry: poly,
+          symbol: floodSymbolForStatus(p.status_key),
+          attributes: Object.assign({ _isFloodZone: true }, p),
+          popupTemplate: { title: "🌊 Vùng ngập: {name}", content: popupHtml }
+        });
+        floodZoneLayer.add(g);
+        floodGraphicById[p.zone_id || p.name] = { graphic: g, props: p, poly: poly };
+      });
+      if (feats.length && arcgisModules.GeoJSONLayer) {
+        try {
+          const swipeFeats = feats.map((feat, idx) => ({
+            type: "Feature",
+            geometry: feat.geometry,
+            properties: {
+              oid: idx + 1,
+              status_key: String((feat.properties || {}).status_key || "low")
+            }
+          }));
+          const fBlob = new Blob([JSON.stringify({ type: "FeatureCollection", features: swipeFeats })], { type: "application/json" });
+          lastFloodBlobUrl = URL.createObjectURL(fBlob);
+          floodSwipeLayer = new arcgisModules.GeoJSONLayer({
+            url: lastFloodBlobUrl,
+            title: "🌊 Vùng ngập (Swipe)",
+            listMode: "hide",
+            objectIdField: "oid",
+            outFields: ["oid", "status_key"],
+            fields: [
+              { name: "oid", type: "oid" },
+              { name: "status_key", type: "string" }
+            ],
+            popupEnabled: false,
+            visible: false,
+            renderer: {
+              type: "unique-value",
+              field: "status_key",
+              defaultSymbol: floodSymbolForStatus("low"),
+              uniqueValueInfos: ["severe", "moderate", "low"].map((k) => ({
+                value: k,
+                symbol: floodSymbolForStatus(k)
+              }))
+            }
+          });
+          mapObj.add(floodSwipeLayer);
+        } catch (_) {
+          floodSwipeLayer = null;
+        }
+      }
+      renderFloodPanel(feats);
+    }
+
+    function renderFloodPanel(feats) {
+      const panel = document.getElementById("flood-zone-panel");
+      if (!panel) return;
+      const show = arcCfg.env_metric === "flood" || Boolean((arcCfg.show || {}).flood_overlay);
+      if (!show || !feats || !feats.length) {
+        panel.style.display = "none";
+        return;
+      }
+      panel.style.display = "flex";
+      const listEl = document.getElementById("flood-zone-list");
+      const metaEl = document.getElementById("flood-panel-meta");
+      const firstP = (feats[0] && feats[0].properties) || {};
+      if (metaEl) {
+        const sevCnt = feats.filter((f) => (f.properties || {}).status_key === "severe").length;
+        const modCnt = feats.filter((f) => (f.properties || {}).status_key === "moderate").length;
+        metaEl.textContent = `Kỳ ${firstP.period_label || ""} · ${sevCnt} nặng · ${modCnt} cục bộ`;
+      }
+      if (!listEl) return;
+      listEl.style.display = floodPanelCollapsed ? "none" : "block";
+      listEl.innerHTML = feats.map((f) => {
+        const p = f.properties || {};
+        const zid = escapeHtml(p.zone_id || p.name);
+        const cls = p.status_key === "severe" ? "fl-sev" : (p.status_key === "moderate" ? "fl-mod" : "fl-low");
+        return (
+          `<button type="button" class="flood-item" data-zone-id="${zid}" title="${escapeHtml(p.district || "")} · ${escapeHtml(p.status_label || "")}">` +
+          `<img src="${FLOOD_ICON_URI}" width="16" height="16" alt="" />` +
+          `<span class="flood-item-name">${escapeHtml(p.name || "")}</span>` +
+          `<span class="flood-depth ${cls}">${Number(p.est_depth_cm || 0)}cm</span>` +
+          `</button>`
+        );
+      }).join("");
+      listEl.querySelectorAll(".flood-item").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const zid = btn.getAttribute("data-zone-id");
+          const item = floodGraphicById[zid];
+          if (!item || !activeView) return;
+          const p = item.props;
+          const pt = new arcgisModules.Point({ longitude: Number(p.center_lon), latitude: Number(p.center_lat) });
+          activeView.goTo({ center: [Number(p.center_lon), Number(p.center_lat)], zoom: 14 }).then(() => {
+            try { activeView.openPopup({ features: [item.graphic], location: pt }); } catch (_) {}
+          }).catch(() => {});
+        });
+      });
+    }
+
+    function applySwipe() {
+      if (swipeWidget) {
+        try { if (activeView) activeView.ui.remove(swipeWidget); } catch (_) {}
+        try { swipeWidget.destroy(); } catch (_) {}
+        swipeWidget = null;
+      }
+      if (!envLayer || !caseFillLayer || !activeView) return;
+      const isFloodSwipe = viewMode === "2d" && arcCfg.compare_mode === "swipe" && arcCfg.env_metric === "flood" && Boolean(floodSwipeLayer);
+      if (viewMode !== "2d" || arcCfg.compare_mode !== "swipe") {
+        caseFillLayer.visible = false;
+        envLayer.visible = viewMode === "2d";
+        if (rainMediaLayer) rainMediaLayer.visible = true;
+        if (floodSwipeLayer) floodSwipeLayer.visible = false;
+        if (floodZoneLayer) floodZoneLayer.visible = arcCfg.env_metric === "flood" || Boolean((arcCfg.show || {}).flood_overlay);
+        return;
+      }
+      caseFillLayer.visible = true;
+      envLayer.visible = true;
+      let trailing = [envLayer];
+      if (arcCfg.env_metric === "rain" && rainMediaLayer) {
+        trailing = [rainMediaLayer];
+      } else if (isFloodSwipe) {
+        floodSwipeLayer.visible = true;
+        if (floodZoneLayer) floodZoneLayer.visible = false;
+        trailing = [floodSwipeLayer];
+      } else if (floodSwipeLayer) {
+        floodSwipeLayer.visible = false;
+      }
+      try {
+        swipeWidget = new arcgisModules.Swipe({
+          view: activeView,
+          leadingLayers: [caseFillLayer],
+          trailingLayers: trailing,
+          position: 50
+        });
+        activeView.ui.add(swipeWidget);
+      } catch (_) { swipeWidget = null; }
+    }
+
+    // ---------- Lớp tham chiếu (chỉ xem) ----------
+    function renderHotspots(args, show) {
+      const { Graphic, Point, Circle } = arcgisModules;
+      hotspotLayer.removeAll();
+      if (!show.hotspot) return;
+      (args.markers || []).forEach((pt) => {
+        if (pt.lat == null || pt.lon == null) return;
+        const p = new Point({ longitude: Number(pt.lon), latitude: Number(pt.lat) });
+        if (show.buffer && pt.radius_meters && Number(pt.radius_meters) > 0) {
+          hotspotLayer.add(new Graphic({
+            geometry: new Circle({ center: p, radius: Number(pt.radius_meters), radiusUnit: "meters", geodesic: true }),
+            symbol: {
+              type: "simple-fill", color: [220, 38, 38, 0.10],
+              outline: { color: [220, 38, 38, 0.8], width: 1.2, style: "dash" }
+            },
+            attributes: { _bgGraphic: true }
+          }));
+        }
+        hotspotLayer.add(new Graphic({
+          geometry: p,
+          symbol: { type: "picture-marker", url: PLANNING_ICONS.hcdcCross, width: "18px", height: "18px" },
+          attributes: { title: pt.title || "Điểm nóng HCDC" },
+          popupTemplate: {
+            title: "🏥 {title}",
+            content: pt.popup_html || "Điểm nóng dịch tễ HCDC",
+            actions: [
+              { title: "🎯 Khoanh vùng 3711 (200m/500m)", id: "zone-3711-here", className: "esri-icon-locate-circled" }
+            ]
+          }
+        }));
+      });
+    }
+
+    function applyOverlayVisibility(show) {
+      const isRain = arcCfg.env_metric === "rain";
+      const isFlood = arcCfg.env_metric === "flood";
+      const swipingFlood = viewMode === "2d" && arcCfg.compare_mode === "swipe" && isFlood && Boolean(floodSwipeLayer);
+      layerVisibleState.hotspot = !!show.hotspot;
+      layerVisibleState.hist = !!show.hist;
+      layerVisibleState.pins = !!show.pins;
+      layerVisibleState.heatmap = !!arcCfg.live;
+      if (hotspotLayer) hotspotLayer.visible = !!show.hotspot;
+      if (historicalOutbreakLayer) historicalOutbreakLayer.visible = !!show.hist;
+      if (pinsLayer) pinsLayer.visible = !!show.pins;
+      if (heatmapLayer) heatmapLayer.visible = !!arcCfg.live;
+      if (floodZoneLayer) floodZoneLayer.visible = !swipingFlood && (isFlood || !!show.flood_overlay);
+      if (floodSwipeLayer) floodSwipeLayer.visible = swipingFlood;
+      if (rainStationLayer) rainStationLayer.visible = (isRain && show.rain_stations !== false) || !!show.rain_stations;
+    }
+
+    // ---------- Legend / Colorbar / Ngữ cảnh / Trạng thái ----------
+    function swatch(c, a) { return `<span class="lg-sw" style="background:rgba(${c[0]},${c[1]},${c[2]},${a == null ? 0.85 : a})"></span>`; }
+
+    function updateRainColorbar() {
+      const bar = document.getElementById("rain-colorbar");
+      if (!bar) return;
+      const s = legendState;
+      if (!s || s.envKey !== "rain" || !s.envBreaks || s.envBreaks.length < 13) {
+        bar.style.display = "none";
+        return;
+      }
+      const swatches = RAIN_ISOHYET_RAMP.map((c) => `<span style="background:rgb(${c[0]},${c[1]},${c[2]})"></span>`).join("");
+      const ticks = s.envBreaks.map((v) => `<span>${Number(v).toFixed(1)}</span>`).join("");
+      bar.innerHTML =
+        `<div class="rcb-swatches">${swatches}</div>` +
+        `<div class="rcb-ticks">${ticks}</div>` +
+        `<div class="rcb-cap">Lượng mưa nội suy đa nguồn (mm/tháng · ${escapeHtml(s.rainPeriod)}) · Nguồn: ${escapeHtml(s.rainSources || "Open-Meteo + NASA POWER")}</div>`;
+      bar.style.display = "block";
+    }
+
+    function updateLegend() {
+      updateRainColorbar();
+      const el = document.getElementById("arc-legend");
+      if (!el) return;
+      const s = legendState;
+      if (!s) { el.style.display = "none"; return; }
+      const meta = ENV_META[s.envKey];
+      let html = "";
+      if (s.envKey === "rain") {
+        html += `<div class="lg-title">🌧️ Nền: ${escapeHtml(meta.label)} <small>(${escapeHtml(s.rainPeriod)})</small></div>`;
+        html += `<div class="lg-note">Bề mặt nội suy 12 dải màu · Chấm đen = trạm đo mưa.</div>`;
+      } else if (s.floodFocusHcmc) {
+        html += `<div class="lg-title">🌊 Vùng ngập lụt &amp; triều cường (TP.HCM)</div>`;
+        html += `<div class="lg-flood-row"><span><i style="background:rgba(126,34,206,0.45);border-color:#6b21a8"></i>Ngập nặng</span>` +
+          `<span><i style="background:rgba(147,51,234,0.28);border-color:#7e22ce"></i>Cục bộ</span>` +
+          `<span><i style="background:rgba(192,132,252,0.18);border-color:#9333ea"></i>Thấp</span></div>`;
+      } else {
+        html += `<div class="lg-title">🌐 Nền: ${escapeHtml(meta.label)} <small>(${escapeHtml(meta.unit)})</small></div>`;
+        if (s.noEnv) {
+          html += `<div class="lg-note">Chưa có dữ liệu cho lớp này ở cấp độ/khu vực đang xem.</div>`;
+        } else {
+          const k = s.envBreaks.length - 1;
+          html += `<div class="lg-row">`;
+          for (let i = 0; i < k; i++) html += swatch(pickRamp(meta.ramp, i, k), 0.85);
+          html += `</div><div class="lg-range"><span>${escapeHtml(meta.fmt(s.envBreaks[0]))}</span><span>${escapeHtml(meta.fmt(s.envBreaks[k]))}</span></div>`;
+        }
+      }
+      if (s.hcmcCircle) {
+        const hc = s.hcmcCircle;
+        const cTxt = hc.has_data ? `${hc.cases_formatted} ca (${hc.sublabel || ""})` : "Chưa có số liệu";
+        html += `<div class="lg-title" style="margin-top:6px;">🟠 Vòng tròn cam đỏ: Tổng ca TP.HCM</div>`;
+        html += `<div class="lg-note"><b>${escapeHtml(hc.period_label || "")}:</b> ${escapeHtml(cTxt)}</div>`;
+        html += `<div class="lg-note">✚ Điểm nóng: hiển thị <b>% tăng/giảm</b> so tháng trước.</div>`;
+      } else {
+        html += `<div class="lg-title" style="margin-top:6px;">⭕ Vòng tròn: ${s.useInc ? "Suất mắc /100k dân" : "Số ca nhiễm"}</div>`;
+        html += `<div class="lg-circles"><i style="width:12px;height:12px"></i><i style="width:24px;height:24px"></i><i style="width:36px;height:36px"></i>` +
+          `<span>nhỏ → lớn (max ${escapeHtml(fmtCase(s.maxCase, s.useInc))})</span></div>`;
+        if (s.fallbackCases) html += `<div class="lg-note">Cấp phường chưa có dân số theo phường → hiển thị số ca.</div>`;
+      }
+      if (s.compare === "swipe") {
+        html += s.hcmcCircle
+          ? `<div class="lg-note">Kéo thanh dọc: trái = biến động điểm nóng, phải = nền môi trường.</div>`
+          : `<div class="lg-note">Kéo thanh dọc: trái = ca nhiễm, phải = nền môi trường.</div>`;
+      }
+      if (viewMode === "3d") html += `<div class="lg-note">3D: chiều cao = ca nhiễm, màu = nền môi trường.</div>`;
+      if (s.hasUnknown) html += `<div class="lg-note">🟧 Huy hiệu "+N ca chưa rõ phường": ca chưa gắn được phường.</div>`;
+      el.innerHTML = html;
+      el.style.display = "block";
+      el.style.bottom = s.envKey === "rain" ? "96px" : "44px";
+
+      const st = document.getElementById("arc-status");
+      if (st) {
+        const lagTxt = arcCfg.live ? "Live" : (Number(arcCfg.lag) === 1 ? "khí tượng trễ 1 tháng" : "khí tượng cùng tháng");
+        st.textContent = `${meta.label} · ${arcCfg.period_label || ""} · ${lagTxt}`;
+      }
+    }
+
+    function updateCityContext(ext) {
+      const el = document.getElementById("city-ctx");
+      if (!el) return;
+      const floodPanelShown = arcCfg.env_metric === "flood" || Boolean((arcCfg.show || {}).flood_overlay);
+      const c = ext && ext.city_weather;
+      if (!c || floodPanelShown) { el.style.display = "none"; return; }
+      const rRange = (c.rain_min != null && c.rain_max != null)
+        ? `${Number(c.rain_min).toFixed(0)}–${Number(c.rain_max).toFixed(0)} mm`
+        : `${Number(c.rain_mm || 0).toFixed(0)} mm`;
+      el.innerHTML =
+        `<div class="lg-title">🌦️ ${escapeHtml(c.name)} <small>(kỳ ${escapeHtml(c.period || "")}${Number(c.lag) === 1 ? ", trễ 1 tháng" : ""})</small></div>` +
+        `<div class="ctx-grid"><span>🌡️ ${Number(c.temp_c).toFixed(1)}°C</span><span>🌧️ ${rRange}</span>` +
+        `<span>💧 ${Number(c.humidity_pct).toFixed(0)}%</span>` +
+        (c.pm25 != null ? `<span>PM2.5 ${Number(c.pm25).toFixed(0)}</span>` : "") + `</div>` +
+        `<div class="ctx-aedes">Aedes TB: <b>${Number(c.aedes_score).toFixed(0)}/100</b> — ${escapeHtml(c.aedes_label || "")}</div>` +
+        `<div class="lg-note">${c.station_count ? `${c.station_count} trạm · ` : ""}${escapeHtml(c.sources_summary || "Đa nguồn")}</div>`;
+      el.style.display = "block";
+    }
+
+    // ---------- Inspector & Khoanh vùng 3711/QĐ-BYT ----------
+    function closeInspector() {
+      const el = document.getElementById("arc-inspector");
+      if (el) { el.style.display = "none"; el.innerHTML = ""; }
+    }
+
+    function closeZone3711Panel(clearGraphics) {
+      const el = document.getElementById("arc-zone3711-panel");
+      if (el) { el.style.display = "none"; el.innerHTML = ""; }
+      if (clearGraphics !== false && zone3711Layer) {
+        zone3711Layer.removeAll();
+      }
+    }
+
+    function setZone3711Mode(on) {
+      zone3711Mode = Boolean(on);
+      const btn = document.getElementById("btnZone3711");
+      if (btn) btn.classList.toggle("active", zone3711Mode);
+      const vd = document.getElementById("viewDiv");
+      if (vd) vd.style.cursor = zone3711Mode ? "crosshair" : "";
+      const st = document.getElementById("arc-status");
+      if (st) {
+        st.textContent = zone3711Mode
+          ? "🎯 Chạm điểm bất kỳ để khoanh 200m/500m"
+          : (arcCfg.period_label || "");
+      }
+    }
+
+    function arcHaversineMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371008.8;
+      const toRad = (d) => (Number(d) * Math.PI) / 180;
+      const p1 = toRad(lat1), p2 = toRad(lat2);
+      const dp = toRad(Number(lat2) - Number(lat1));
+      const dl = toRad(Number(lon2) - Number(lon1));
+      const a = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * (Math.sin(dl / 2) ** 2);
+      return 2 * R * Math.asin(Math.min(1, Math.sqrt(Math.max(0, a))));
+    }
+
+    function computeWhatIf48h(aedesVal, hours, covPct, baselineCases) {
+      const aed = Math.max(0, Math.min(100, Number(aedesVal || 60)));
+      const hrs = Math.max(6, Number(hours || 48));
+      const cov = Math.max(0, Math.min(100, Number(covPct || 90)));
+      const base = Math.max(1, Number(baselineCases || 10));
+      const r0 = 1.05 + 1.45 * (aed / 100);
+      const delayDays = Math.max(0, (hrs - 24) / 24);
+      const eta = 0.68 * (cov / 100) * Math.exp(-0.22 * delayDays);
+      const reAfter = r0 * (1 - eta);
+      const reductionPct = eta * 100;
+      const averted = base * eta;
+      return {
+        r0: r0,
+        reAfter: reAfter,
+        eta: eta,
+        reductionPct: reductionPct,
+        averted: averted,
+        controlled: reAfter < 1.0
+      };
+    }
+
+    function runZone3711Analysis(lat, lon, label) {
+      if (!arcgisModules || !zone3711Layer) return;
+      const { Graphic, Point, Circle, geometryEngine } = arcgisModules;
+      const cLat = Number(lat);
+      const cLon = Number(lon);
+      closeInspector();
+      zone3711Layer.removeAll();
+
+      const centerPt = new Point({ longitude: cLon, latitude: cLat, spatialReference: { wkid: 4326 } });
+      let buf200 = null, buf500 = null;
+      try {
+        if (geometryEngine && geometryEngine.geodesicBuffer) {
+          buf200 = geometryEngine.geodesicBuffer(centerPt, 200, "meters");
+          buf500 = geometryEngine.geodesicBuffer(centerPt, 500, "meters");
+        }
+      } catch (_) {}
+      if (!buf200) buf200 = new Circle({ center: centerPt, radius: 200, radiusUnit: "meters", geodesic: true });
+      if (!buf500) buf500 = new Circle({ center: centerPt, radius: 500, radiusUnit: "meters", geodesic: true });
+
+      zone3711Layer.add(new Graphic({
+        geometry: buf500,
+        symbol: { type: "simple-fill", color: [249, 115, 22, 0.11], outline: { color: [234, 88, 12, 0.96], width: 2, style: "dash" } },
+        attributes: { role: "buffer_500m" }
+      }));
+      zone3711Layer.add(new Graphic({
+        geometry: buf200,
+        symbol: { type: "simple-fill", color: [220, 38, 38, 0.24], outline: { color: [185, 28, 28, 1], width: 2.3 } },
+        attributes: { role: "core_200m" }
+      }));
+      zone3711Layer.add(new Graphic({
+        geometry: centerPt,
+        symbol: { type: "simple-marker", style: "cross", size: 15, color: [185, 28, 28, 1], outline: { color: [255, 255, 255, 1], width: 2 } },
+        attributes: { role: "center" }
+      }));
+
+      let area200Ha = 12.57, area500Ha = 78.54;
+      try {
+        if (geometryEngine && geometryEngine.geodesicArea) {
+          const a2 = geometryEngine.geodesicArea(buf200, "hectares");
+          const a5 = geometryEngine.geodesicArea(buf500, "hectares");
+          if (a2 > 0) area200Ha = Number(a2);
+          if (a5 > 0) area500Ha = Number(a5);
+        }
+      } catch (_) {}
+      const total500Km2 = Math.max(0.01, area500Ha / 100);
+
+      // Giao cắt không gian với các đa giác hành chính
+      const overlaps = [];
+      let pop200 = 0, pop500 = 0, child200 = 0, aedesAcc = 0, aedesW = 0, baseCases = 0;
+      (lastGeoFeaturesRef || []).forEach((item) => {
+        if (!item.poly || !geometryEngine) return;
+        try {
+          if (!geometryEngine.intersects(buf500, item.poly)) return;
+          const inter500 = geometryEngine.intersect(buf500, item.poly);
+          if (!inter500) return;
+          const a500Km2 = Math.abs(geometryEngine.geodesicArea(inter500, "square-kilometers") || 0);
+          if (a500Km2 <= 0) return;
+          let a200Km2 = 0;
+          if (geometryEngine.intersects(buf200, item.poly)) {
+            const inter200 = geometryEngine.intersect(buf200, item.poly);
+            if (inter200) a200Km2 = Math.abs(geometryEngine.geodesicArea(inter200, "square-kilometers") || 0);
+          }
+          const info = item.info || {};
+          const dens = isNum(info.density_2025) ? Number(info.density_2025) : 12000;
+          const chPct = isNum(info.child_ratio_pct) ? Number(info.child_ratio_pct) : 19.5;
+          const aed = isNum(info.aedes_score) ? Number(info.aedes_score) : 62;
+          pop200 += dens * a200Km2;
+          pop500 += dens * a500Km2;
+          child200 += (dens * a200Km2) * (chPct / 100);
+          aedesAcc += aed * a500Km2;
+          aedesW += a500Km2;
+          baseCases = Math.max(baseCases, Number(info.cases || info.forecast_cases || 0));
+          overlaps.push({
+            name: item.key,
+            sharePct: Math.min(100, Math.round((a500Km2 / total500Km2) * 1000) / 10)
+          });
+        } catch (_) {}
+      });
+      overlaps.sort((a, b) => b.sharePct - a.sharePct);
+
+      if (pop500 <= 0) {
+        pop200 = 12000 * (area200Ha / 100);
+        pop500 = 12000 * (area500Ha / 100);
+        child200 = pop200 * 0.195;
+      }
+      const households200 = Math.max(1, Math.ceil(pop200 / 3.6));
+      const households500 = Math.max(1, Math.ceil(pop500 / 3.6));
+      const ulvLiters = (area200Ha * 0.5 * 2).toFixed(1);
+      const larvTeams = Math.max(1, Math.ceil(households200 / 50));
+
+      // Giao cắt vùng ngập
+      const floodHits = [];
+      Object.values(floodGraphicById || {}).forEach((fg) => {
+        const p = fg.props || {};
+        let hit = false;
+        try {
+          if (geometryEngine && fg.poly) hit = geometryEngine.intersects(buf500, fg.poly);
+        } catch (_) {}
+        if (!hit && p.center_lat != null && p.center_lon != null) {
+          hit = arcHaversineMeters(cLat, cLon, p.center_lat, p.center_lon) <= 650;
+        }
+        if (hit) {
+          floodHits.push({ name: p.name || "Điểm ngập", status: p.status_label || "", depth: Number(p.est_depth_cm || 0) });
+        }
+      });
+
+      // Ghim cộng đồng & ổ dịch lịch sử trong 200m / 500m
+      let pins200 = 0, pins500 = 0, pendingPins500 = 0;
+      [...pendingPins, ...serverPins].forEach((p) => {
+        if (p.hidden || p.status === "spam" || p.lat == null || p.lon == null) return;
+        const d = arcHaversineMeters(cLat, cLon, p.lat, p.lon);
+        if (d <= 200) pins200 += 1;
+        if (d <= 500) {
+          pins500 += 1;
+          if (p.status === "pending" || p.status === "verified") pendingPins500 += 1;
+        }
+      });
+      let hist200 = 0, hist500 = 0;
+      const histItems = (lastArgs && lastArgs.extended_layers && Array.isArray(lastArgs.extended_layers.historical_outbreaks))
+        ? lastArgs.extended_layers.historical_outbreaks
+        : [];
+      histItems.forEach((h) => {
+        if (h.lat == null || h.lon == null) return;
+        const d = arcHaversineMeters(cLat, cLon, h.lat, h.lon);
+        if (d <= 200) hist200 += 1;
+        if (d <= 500) hist500 += 1;
+      });
+
+      const localAedes = aedesW > 0 ? (aedesAcc / aedesW) : 62;
+      const simBaseline = Math.max(8, baseCases);
+
+      const panel = document.getElementById("arc-zone3711-panel");
+      if (!panel) return;
+      const regListHtml = overlaps.length
+        ? overlaps.slice(0, 5).map((o) => `<li><b>${escapeHtml(o.name)}</b> (~${o.sharePct}% vùng đệm)</li>`).join("")
+        : `<li>Chưa có đa giác giao cắt trực tiếp</li>`;
+      const crossBorderTag = overlaps.length >= 2
+        ? `<div style="margin-top:3px;color:#b45309;font-weight:700;font-size:11px;">⚠️ Ổ dịch giáp ranh ${overlaps.length} địa bàn — cần phối hợp liên phường/quận!</div>`
+        : "";
+      const floodHtml = floodHits.length
+        ? `<ul>${floodHits.slice(0, 4).map((f) => `<li><b>${escapeHtml(f.name)}</b>: ${escapeHtml(f.status)} (~${f.depth}cm)</li>`).join("")}</ul>`
+        : `<small>Không cắt qua điểm ngập trọng điểm trong 500m.</small>`;
+
+      panel.innerHTML =
+        `<div class="ins-hdr"><div><div class="ins-title">🎯 Khoanh vùng 3711/QĐ-BYT</div>` +
+        `<small style="color:#64748b;">${escapeHtml(label || "Tâm ổ dịch")} · ${cLat.toFixed(4)}, ${cLon.toFixed(4)}</small></div>` +
+        `<button type="button" id="arc-z3711-close" class="ins-x" title="Đóng & xóa vòng">✕</button></div>` +
+        `<div class="ins-cards">` +
+        `<div><small>Lõi 200m</small><b>${area200Ha.toFixed(1)} ha</b><small>~${households200.toLocaleString()} hộ</small></div>` +
+        `<div><small>Đệm 500m</small><b>${area500Ha.toFixed(1)} ha</b><small>~${Math.round(pop500).toLocaleString()} dân</small></div>` +
+        `<div><small>Vật tư ULV (2x)</small><b>~${ulvLiters} L</b><small>${larvTeams} tổ diệt LG</small></div></div>` +
+        `<div class="ins-sec"><b>🗺️ Giao cắt hành chính (500m)</b><ul>${regListHtml}</ul>${crossBorderTag}` +
+        `<small>Trẻ 0–14 tuổi trong lõi 200m: ~<b>${Math.round(child200).toLocaleString()} em</b></small></div>` +
+        `<div class="ins-sec"><b>🌊 Điểm ngập giao cắt (500m)</b><br/>${floodHtml}</div>` +
+        `<div class="ins-sec"><b>📌 Tín hiệu thực địa:</b> ` +
+        `${pins200} ghim trong 200m · ${pins500} ghim trong 500m (${pendingPins500} chờ xử lý) · ` +
+        `${hist500} ổ dịch cũ (200m: ${hist200})</div>` +
+        `<div class="ins-sec"><b>🧪 Mô phỏng Can thiệp "What-if" 48h</b> ` +
+        `<small>(Aedes tại chỗ: ${localAedes.toFixed(0)}/100)</small>` +
+        `<div class="z3711-slider-row"><label><span>⏱️ Thời gian phun lần 1:</span><span id="z3711-hrs-val">48 giờ</span></label>` +
+        `<input type="range" id="z3711-hours" min="24" max="120" step="24" value="48" /></div>` +
+        `<div class="z3711-slider-row"><label><span>🛡️ Độ bao phủ hộ &amp; diệt LG:</span><span id="z3711-cov-val">90%</span></label>` +
+        `<input type="range" id="z3711-cov" min="50" max="100" step="5" value="90" /></div>` +
+        `<div id="z3711-whatif-out"></div></div>` +
+        `<div class="ins-sec"><b>📅 Lịch tác chiến chuẩn 3711/QĐ-BYT</b>` +
+        `<ol class="z3711-timeline">` +
+        `<li><b>Ngày 0–2 (≤ 48h):</b> Diệt lăng quăng + phun ULV lần 1 lõi 200m.</li>` +
+        `<li><b>Ngày 7–10:</b> Phun ULV lần 2 cắt lứa muỗi mới, đo lại BI.</li>` +
+        `<li><b>Ngày 14:</b> Không có ca thứ phát mới → Đóng ổ dịch.</li></ol></div>` +
+        `<button type="button" id="arc-z3711-exit" class="arcgis-btn" style="width:100%;margin-top:8px;">🧹 Xóa vòng &amp; Thoát chế độ khoanh</button>`;
+
+      panel.style.display = "block";
+
+      const updateWhatIfUI = () => {
+        const hrsEl = document.getElementById("z3711-hours");
+        const covEl = document.getElementById("z3711-cov");
+        const outEl = document.getElementById("z3711-whatif-out");
+        const hrsLbl = document.getElementById("z3711-hrs-val");
+        const covLbl = document.getElementById("z3711-cov-val");
+        if (!hrsEl || !covEl || !outEl) return;
+        const hrs = Number(hrsEl.value || 48);
+        const cov = Number(covEl.value || 90);
+        if (hrsLbl) hrsLbl.textContent = `${hrs} giờ` + (hrs <= 48 ? " (Đạt chuẩn)" : " (Trễ)");
+        if (covLbl) covLbl.textContent = `${cov}%`;
+        const sim = computeWhatIf48h(localAedes, hrs, cov, simBaseline);
+        const r0Pct = Math.min(100, (sim.r0 / 2.6) * 100);
+        const rePct = Math.min(100, (sim.reAfter / 2.6) * 100);
+        outEl.innerHTML =
+          `<div class="z3711-bar-row"><div class="z3711-bar-lbl"><span>Không can thiệp (R₀)</span><span>${sim.r0.toFixed(2)}</span></div>` +
+          `<div class="z3711-bar-track"><div class="z3711-bar-fill" style="width:${r0Pct.toFixed(0)}%;background:#dc2626;"></div></div></div>` +
+          `<div class="z3711-bar-row"><div class="z3711-bar-lbl"><span>Sau can thiệp (Rₑ)</span><span>${sim.reAfter.toFixed(2)} (−${sim.reductionPct.toFixed(0)}% lây lan)</span></div>` +
+          `<div class="z3711-bar-track"><div class="z3711-bar-fill" style="width:${rePct.toFixed(0)}%;background:${sim.controlled ? "#0f766e" : "#d97706"};"></div></div></div>` +
+          `<div class="z3711-verdict ${sim.controlled ? "ok" : "warn"}">` +
+          `${sim.controlled ? "🛡️ Khống chế được ổ dịch (Rₑ < 1,0)" : "⚠️ Chưa đạt ngưỡng dập dịch (Rₑ ≥ 1,0) — tăng độ phủ ≥ 90% trong 48h"}` +
+          `<br/><small>Ước tránh được ~<b>${sim.averted.toFixed(1)} ca</b> thứ phát trong chu kỳ 30 ngày.</small></div>`;
+      };
+
+      updateWhatIfUI();
+      const hrsSlider = document.getElementById("z3711-hours");
+      const covSlider = document.getElementById("z3711-cov");
+      if (hrsSlider) hrsSlider.addEventListener("input", updateWhatIfUI);
+      if (covSlider) covSlider.addEventListener("input", updateWhatIfUI);
+
+      const closeBtn = document.getElementById("arc-z3711-close");
+      if (closeBtn) closeBtn.addEventListener("click", (e) => { e.stopPropagation(); closeZone3711Panel(true); });
+      const exitBtn = document.getElementById("arc-z3711-exit");
+      if (exitBtn) exitBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        closeZone3711Panel(true);
+        setZone3711Mode(false);
+      });
+
+      if (activeView && viewMode === "2d") {
+        activeView.goTo({ center: [cLon, cLat], zoom: Math.max(activeView.zoom || 12, 14) }).catch(() => {});
+      }
+    }
+
+    function openInspector(key) {
+      const info = regionStore[key];
+      const el = document.getElementById("arc-inspector");
+      if (!info || !el) return;
+      closeZone3711Panel(false);
+      const useInc = legendState && legendState.useInc;
+      const caseV = useInc ? info.incidence_rate : info.cases;
+      const pCase = rank(statArrays.cases, isNum(caseV) ? Number(caseV) : 0);
+      const pDen = rank(statArrays.dens, info.density_2025);
+      const aed = isNum(info.aedes_score) ? Number(info.aedes_score) : null;
+      const fls = isNum(info.flood_score) ? Number(info.flood_score) : null;
+      const insights = [];
+      if (info.hide_region_cases) {
+        insights.push(`Biến động điểm nóng: <b>${escapeHtml(info.trend_badge || "Chưa ghi nhận")}</b>.`);
+      } else {
+        insights.push(`Số ca <b>${levelWord(pCase)}</b> so với các vùng đang hiển thị.`);
+      }
+      if (pDen !== null) insights.push(`Mật độ dân cư <b>${levelWord(pDen)}</b>.`);
+      if (aed !== null) insights.push(`Khí hậu <b>${escapeHtml(aedesLabelJs(aed))}</b> với muỗi Aedes (${aed.toFixed(0)}/100).`);
+      if (fls !== null && fls >= 38) insights.push(`Nguy cơ ngập lụt mức <b>${fls >= 65 ? "cao" : "trung bình"}</b> (${fls.toFixed(0)}/100) dễ để lại nước đọng sau mưa/triều.`);
+      const highCase = pCase !== null && pCase >= 0.75;
+      if (highCase && pDen !== null && pDen >= 0.75) insights.push(`➜ Trùng khớp: <b>ca cao + dân cư đông</b> → điều kiện lây lan thuận lợi.`);
+      if (highCase && aed !== null && aed >= 50) insights.push(`➜ Trùng khớp: <b>ca cao + khí hậu thuận lợi muỗi</b>.`);
+      if (highCase && aed !== null && aed < 25) insights.push(`➜ Ca cao dù khí hậu ít thuận lợi: nên xem yếu tố cục bộ (nước đọng, dân cư, di biến động).`);
+
+      const d23 = Number(info.density_2023 || 0), d24 = Number(info.density_2024 || 0), d25 = Number(info.density_2025 || 0);
+      const dMax = Math.max(d23, d24, d25, 1);
+      const bar = (v, col, lbl) =>
+        `<div style="text-align:center;width:30%;"><div style="font-size:10px;font-weight:700;color:${col};">${Math.round(v).toLocaleString()}</div>` +
+        `<div style="height:${Math.max(4, Math.round((v / dMax) * 44))}px;background:${col};border-radius:4px 4px 0 0;margin:2px auto 0;width:24px;"></div>` +
+        `<div style="font-size:10.5px;font-weight:700;color:#334155;">${lbl}</div></div>`;
+      const popBlock = d25 > 0
+        ? `<div class="ins-sec"><b>👥 Mật độ dân số 3 năm</b> <small>(người/km²)</small>` +
+          `<div style="display:flex;align-items:flex-end;justify-content:space-around;margin-top:4px;border-bottom:1.5px solid #cbd5e1;height:70px;">` +
+          bar(d23, "#6366f1", "2023") + bar(d24, "#0284c7", "2024") + bar(d25, "#f97316", "2025") + `</div>` +
+          `<small>Tăng trưởng 3 năm: ${Number(info.growth_3y_pct || 0).toFixed(2)}% · Trẻ 0–14: ${Number(info.child_ratio_pct || 0).toFixed(1)}%` +
+          (info.density_scope ? ` · ${escapeHtml(info.density_scope)}` : "") + `</small></div>`
+        : `<div class="ins-sec"><small>Chưa có dữ liệu mật độ dân số cho vùng này.</small></div>`;
+
+      const fZones = Array.isArray(info.flood_zones) ? info.flood_zones : [];
+      const floodBlock = fls !== null
+        ? `<div class="ins-sec"><b>🌊 Nguy cơ ngập &amp; nước đọng:</b> <b>${fls.toFixed(0)}/100</b>` +
+          (fZones.length
+            ? `<ul>${fZones.map((z) => `<li><b>${escapeHtml(z.name)}</b>: ${escapeHtml(z.status_label)} (~${Number(z.est_depth_cm || 0)}cm)</li>`).join("")}</ul>`
+            : `<br/><small>Chưa ghi nhận điểm ngập trọng điểm cấp tuyến đường trong vùng này.</small>`) +
+          `</div>`
+        : "";
+
+      const lagTxt = Number(arcCfg.lag) === 1 ? "trễ 1 tháng" : "cùng tháng";
+      const incTxt = isNum(info.incidence_rate) ? Number(info.incidence_rate).toFixed(2) + "/100k" : "—";
+      const fcTxt = isNum(info.forecast_cases) ? Number(info.forecast_cases).toFixed(1) + " ca" : "—";
+      const riskCol = info.risk_color || "#64748b";
+
+      const kpiCardsHtml = info.hide_region_cases
+        ? `<div><small>Biến động ĐN</small><b style="font-size:12.5px;">${escapeHtml(info.trend_badge || "—")}</b></div>` +
+          `<div><small>Kỳ đối chiếu</small><b style="font-size:12px;">${escapeHtml(info.ref_label && info.prev_label ? (info.ref_label + " / " + info.prev_label) : "—")}</b></div>` +
+          `<div><small>Dự báo AI${arcCfg.forecast_step ? " +" + arcCfg.forecast_step : ""}</small><b>${fcTxt}</b></div>`
+        : `<div><small>Số ca</small><b>${Number(info.cases || 0).toLocaleString()}</b></div>` +
+          `<div><small>Suất mắc</small><b>${incTxt}</b></div>` +
+          `<div><small>Dự báo AI${arcCfg.forecast_step ? " +" + arcCfg.forecast_step : ""}</small><b>${fcTxt}</b></div>`;
+
+      el.innerHTML =
+        `<div class="ins-hdr"><div><div class="ins-title">🔎 ${escapeHtml(key)}</div>` +
+        `<span class="ins-pill" style="background:${escapeHtml(riskCol)}">${escapeHtml(info.risk_label || "—")}</span></div>` +
+        `<button type="button" id="arc-ins-close" class="ins-x" aria-label="Đóng">✕</button></div>` +
+        `<div class="ins-cards">${kpiCardsHtml}</div>` +
+        `<div class="ins-sec"><b>🌦️ Khí tượng (${lagTxt}${info.rain_sources ? " · " + escapeHtml(info.rain_sources) : ""})</b><br/>` +
+        `🌡️ ${isNum(info.temp_mean) ? Number(info.temp_mean).toFixed(1) + "°C" : "—"} · 🌧️ ${isNum(info.rain_mm) ? Number(info.rain_mm).toFixed(1) + " mm" : "—"} · 💧 ${isNum(info.humidity_mean) ? Number(info.humidity_mean).toFixed(0) + "%" : "—"}` +
+        (isNum(info.max_daily_rain_mm) ? `<br/><small>Ngày mưa lớn nhất (nội suy): ${Number(info.max_daily_rain_mm).toFixed(1)} mm</small>` : "") +
+        `<div class="ins-aed"><div style="width:${aed === null ? 0 : Math.min(100, aed)}%"></div></div>` +
+        `<small>Chỉ số thuận lợi muỗi Aedes: ${aed === null ? "—" : aed.toFixed(0) + "/100"}</small></div>` +
+        floodBlock +
+        popBlock +
+        `<div class="ins-sec"><b>🧭 Đối chiếu dịch tễ ↔ môi trường</b><ul>${insights.map((t) => `<li>${t}</li>`).join("")}</ul>` +
+        `<small>Đối chiếu mô tả theo thứ hạng giữa các vùng, không khẳng định quan hệ nhân quả.</small></div>` +
+        (info.recommendation ? `<div class="ins-sec"><small><b>Khuyến cáo:</b> ${escapeHtml(info.recommendation)}</small></div>` : "") +
+        `<button type="button" id="arc-ins-zone3711" class="arcgis-btn active" style="width:100%;margin-top:8px;">🎯 Khoanh vùng 3711 (200m/500m) tại tâm vùng này</button>`;
+      el.style.display = "block";
+      const closeBtn = document.getElementById("arc-ins-close");
+      if (closeBtn) closeBtn.addEventListener("click", (e) => { e.stopPropagation(); closeInspector(); });
+      const zBtn = document.getElementById("arc-ins-zone3711");
+      if (zBtn) zBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const item = (lastGeoFeaturesRef || []).find((f) => f.key === key);
+        let cLat = info.center_lat != null ? info.center_lat : (item && item.props && item.props.center_lat);
+        let cLon = info.center_lon != null ? info.center_lon : (item && item.props && item.props.center_lon);
+        if ((cLat == null || cLon == null) && item && item.poly && item.poly.centroid) {
+          cLat = item.poly.centroid.latitude;
+          cLon = item.poly.centroid.longitude;
+        }
+        if (cLat != null && cLon != null) {
+          runZone3711Analysis(cLat, cLon, key);
+        }
+      });
+    }
+
+    function aedesLabelJs(s) {
+      if (s >= 75) return "rất thuận lợi";
+      if (s >= 50) return "thuận lợi";
+      if (s >= 25) return "ít thuận lợi";
+      return "không thuận lợi";
+    }
+
+    function buildHoverText(name) {
+      const info = regionStore[name];
+      if (!info) return `📍 ${name}`;
+      const useInc = legendState && legendState.useInc;
+      const envKey = legendState ? legendState.envKey : "rain";
+      const meta = ENV_META[envKey];
+      const ev = envValueOf(info, envKey);
+      const caseTxt = info.hide_region_cases
+        ? (info.trend_badge || "Chưa ghi nhận điểm nóng")
+        : (useInc && isNum(info.incidence_rate)
+            ? Number(info.incidence_rate).toFixed(1) + "/100k"
+            : Number(info.cases || 0).toLocaleString() + " ca");
+      const envTxt = isNum(ev) ? meta.fmt(ev) + " " + meta.unit : "chưa có dữ liệu";
+      return `📍 ${name} · ${caseTxt} · ${meta.label}: ${envTxt}`;
+    }
+
+    (function wireV2UiEvents() {
+      ["arc-inspector", "arc-zone3711-panel", "flood-zone-panel", "rain-colorbar", "hcmc-total-circle-anchor"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        ["click", "mousedown", "pointerdown", "touchstart", "dblclick", "wheel"].forEach((evt) => {
+          el.addEventListener(evt, (e) => e.stopPropagation());
+        });
+      });
+      const circleDockBtn = document.getElementById("hcmc-total-circle-dock");
+      if (circleDockBtn) {
+        circleDockBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const popEl = document.getElementById("hcmc-circle-detail-popover");
+          if (popEl) popEl.classList.toggle("open");
+        });
+      }
+      const zModeBtn = document.getElementById("btnZone3711");
+      if (zModeBtn) {
+        zModeBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          setZone3711Mode(!zone3711Mode);
+        });
+      }
+      const flToggle = document.getElementById("flood-panel-toggle");
+      if (flToggle) {
+        flToggle.addEventListener("click", (e) => {
+          e.stopPropagation();
+          floodPanelCollapsed = !floodPanelCollapsed;
+          flToggle.textContent = floodPanelCollapsed ? "▸" : "▾";
+          const listEl = document.getElementById("flood-zone-list");
+          if (listEl) listEl.style.display = floodPanelCollapsed ? "none" : "block";
+        });
+      }
+    })();
+
+    // ---------- Click: mở popup điểm tham chiếu, khoanh vùng 3711 hoặc bảng phân tích vùng ----------
+    function handleViewClick(event) {
+      if (!activeView) return;
+      const popEl = document.getElementById("hcmc-circle-detail-popover");
+      if (popEl) popEl.classList.remove("open");
+      if (zone3711Mode && event && event.mapPoint) {
+        const mp = event.mapPoint;
+        if (mp.latitude != null && mp.longitude != null) {
+          runZone3711Analysis(mp.latitude, mp.longitude, "Tâm ổ dịch đã chọn");
+          return;
+        }
+      }
+      activeView.hitTest(event).then(function (response) {
+        const results = response.results || [];
+        const refLayers = [circleLayer, floodZoneLayer, rainStationLayer, hotspotLayer, historicalOutbreakLayer, pinsLayer, heatmapLayer, unknownLayer];
+        const markerHit = results.find((r) => r && r.graphic && refLayers.includes(r.graphic.layer) && r.graphic.popupTemplate);
+        if (markerHit) return;
+        const regionHit = results.find((r) => {
+          const a = r && r.graphic && r.graphic.attributes;
+          return a && a.region_name && regionStore[a.region_name];
+        });
+        if (regionHit) openInspector(regionHit.graphic.attributes.region_name);
+        else closeInspector();
+      }).catch(() => {});
+    }
+
+    // ---------- Vô hiệu các renderer cũ ----------
+    function renderPopulationOverlayLayer() {}
+    function renderWeatherOverlayLayer() {}
+    function renderRiskForecastLayer() {}
+
+    function setupViewWidgets(view) {
+      if (!arcgisModules || !view) return;
+      const { Expand, Search, ScaleBar } = arcgisModules;
+      try {
+        const searchWidget = new Search({ view: view });
+        view.ui.add(new Expand({ view: view, content: searchWidget, expandTooltip: "Tìm kiếm địa điểm", expanded: false }), "top-right");
+      } catch (_) {}
+      try {
+        if (view.type === "2d") view.ui.add(new ScaleBar({ view: view, unit: "metric" }), "bottom-right");
+      } catch (_) {}
+    }
+
+    function renderAllLayers(args) {
+      if (!arcgisReady || !arcgisModules || !mapObj) return;
+      arcCfg = args.arcgis_config || {};
+      const ext = args.extended_layers || {};
+      const show = arcCfg.show || {};
+      const feats = (args.geojson_data && args.geojson_data.features) || [];
+      const values = args.choropleth_values || {};
+      let sumCases = 0, hideCasesCnt = 0, trendSig = 0;
+      Object.keys(values).forEach((k) => {
+        const it = values[k] || {};
+        sumCases += Number(it.cases || 0);
+        if (it.hide_region_cases) hideCasesCnt += 1;
+        trendSig += Number(it.trend_magnitude || 0);
+      });
+      const rf = ext.rain_field || {};
+      const rfCount = Array.isArray(rf.stations) ? rf.stations.length : 0;
+      const fzCount = (ext.flood_zones_geojson && Array.isArray(ext.flood_zones_geojson.features)) ? ext.flood_zones_geojson.features.length : 0;
+      const hc = args.hcmc_case_circle || null;
+      const hcSig = hc ? `${hc.period_label}|${hc.cases}|${hc.display_mode}` : "none";
+      const sig = [
+        viewMode, args.view_key, JSON.stringify(arcCfg), feats.length, Object.keys(values).length, sumCases,
+        hideCasesCnt, trendSig.toFixed(1), hcSig,
+        ext.lag, ext.live, rfCount, fzCount, rf.period_label || "", (ext.unknown_ward_badges || []).length
+      ].join("|");
+
+      if (sig !== lastRenderSig) {
+        lastRenderSig = sig;
+        rebuildRegionLayers(args, ext);
+        if (activeView && viewMode === "2d" && lastFramedEnv !== null && lastFramedEnv !== arcCfg.env_metric) {
+          if (arcCfg.env_metric === "rain" || arcCfg.env_metric === "flood") {
+            activeView.goTo({ center: [args.center_lon || 106.7009, args.center_lat || 10.7769], zoom: args.zoom || 10 }).catch(() => {});
+          }
+        }
+        lastFramedEnv = arcCfg.env_metric || null;
+      } else if ((arcCfg.compare_mode === "swipe" && viewMode === "2d") !== !!swipeWidget) {
+        applySwipe();
+      }
+
+      renderHotspots(args, show);
+      if (show.hist) renderHistoricalOutbreakLayer(ext); else if (historicalOutbreakLayer) historicalOutbreakLayer.removeAll();
+      renderPinsLayer(args.pins);
+      if (arcCfg.live) renderHeatmapLayer(ext, args.zoom); else if (heatmapLayer) heatmapLayer.removeAll();
+      applyOverlayVisibility(show);
+      renderUserLocation(args.user_location);
+      updateCityContext(ext);
+      updateLegend();
+      renderHcmcTotalCircle(hc);
+      if (!zone3711Mode) {
+        const stEl = document.getElementById("arc-status");
+        if (stEl) stEl.textContent = arcCfg.period_label || "";
+      }
+      enforceLayerZOrder();
+    }
   </script>
 </body>
 </html>

@@ -1,14 +1,14 @@
 {
   "_ghi_chu": "File duy nhat can sua de doi giao dien. Anh bia: tha file vao assets/covers/ roi chon trong thanh ben (Giao dien > Anh bia), hoac sua 'default_cover'.",
 
-  "default_mode": "night",
-  "default_accent": "blue",
-  "default_effects": "calm",
+  "default_mode": "day",
+  "default_accent": "teal",
+  "default_effects": "off",
   "default_font": "large",
   "default_cover": { "day": "aurora-day.svg", "night": "kv-night.jpg" },
   "cover_scope": "banner",
 
-  "hero_video": { "youtube_id": "qTyS9On68NE", "mode": "banner" },
+  "hero_video": { "youtube_id": "", "mode": "off" },
 
   "hero": {
     "title_en": "DENGUE WATCH",
@@ -26,6 +26,9 @@
   ],
 
   "accents": {
+    "teal":   { "label": "Xanh y tế HCDC",
+      "day":   { "main": "#0F6E66", "strong": "#0F5E59", "soft": "#E6F4F1", "on": "#FFFFFF" },
+      "night": { "main": "#2DD4BF", "strong": "#5EEAD4", "soft": "#0B2F2C", "on": "#04201E" } },
     "blue":   { "label": "Xanh dương",
       "day":   { "main": "#1D4ED8", "strong": "#1E40AF", "soft": "#DBEAFE", "on": "#FFFFFF" },
       "night": { "main": "#60A5FA", "strong": "#93C5FD", "soft": "#12234F", "on": "#04122E" } },

@@ -1,0 +1,540 @@
+{
+  "type": "FeatureCollection",
+  "name": "hcmc_flood_zones",
+  "crs": {
+    "type": "name",
+    "properties": {
+      "name": "urn:ogc:def:crs:OGC:1.3:CRS84"
+    }
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "an_lac",
+        "name": "An Lạc",
+        "district": "Bình Tân",
+        "cause": "rain_tide",
+        "cause_label": "Mưa lớn + Triều cường",
+        "rain_threshold_mm": 45,
+        "elevation_m": 1.1,
+        "center_lat": 10.733,
+        "center_lon": 106.609,
+        "dengue_note": "Vùng trũng Kinh Dương Vương – Hồ Học Lãm dễ đọng nước dài ngày sau mưa và triều, tăng điểm sinh sản lăng quăng quanh khu dân cư.",
+        "source_ref": "Sở Xây dựng & Trung tâm Chống ngập TP.HCM"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [106.5945, 10.7445],
+          [106.6065, 10.7465],
+          [106.6215, 10.7385],
+          [106.6185, 10.7215],
+          [106.6040, 10.7205],
+          [106.5930, 10.7315],
+          [106.5945, 10.7445]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "ben_me_coc",
+        "name": "Bến Mễ Cốc - Bến Bình Đông - Phạm Thế Hiển",
+        "district": "Quận 8",
+        "cause": "tide",
+        "cause_label": "Triều cường + Mưa",
+        "rain_threshold_mm": 40,
+        "elevation_m": 0.9,
+        "center_lat": 10.732,
+        "center_lon": 106.646,
+        "dengue_note": "Dọc Kênh Đôi – Kênh Tàu Hủ thường xuyên ngập khi triều cường rằm/mùng một, dễ đọng nước trong hẻm thấp và vật chứa ven kênh.",
+        "source_ref": "Sở Xây dựng & Trung tâm Chống ngập TP.HCM"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [106.6185, 10.7225],
+          [106.6315, 10.7345],
+          [106.6525, 10.7425],
+          [106.6745, 10.7445],
+          [106.6765, 10.7370],
+          [106.6535, 10.7340],
+          [106.6345, 10.7250],
+          [106.6215, 10.7155],
+          [106.6185, 10.7225]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "nguyen_xi",
+        "name": "Nguyễn Xí",
+        "district": "Bình Thạnh",
+        "cause": "rain",
+        "cause_label": "Mưa lớn cục bộ",
+        "rain_threshold_mm": 55,
+        "elevation_m": 1.3,
+        "center_lat": 10.816,
+        "center_lon": 106.708,
+        "dengue_note": "Trục Nguyễn Xí – Đinh Bộ Lĩnh – Rạch Xuyên Tâm thoát nước chậm khi mưa dông, tạo điểm tù đọng quanh các công trình và khu trọ.",
+        "source_ref": "Sở Xây dựng & Trung tâm Chống ngập TP.HCM"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [106.7010, 10.8125],
+          [106.7125, 10.8215],
+          [106.7160, 10.8180],
+          [106.7055, 10.8095],
+          [106.7010, 10.8125]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "bui_huu_nghia",
+        "name": "Bùi Hữu Nghĩa",
+        "district": "Bình Thạnh",
+        "cause": "rain_tide",
+        "cause_label": "Mưa lớn + Triều cường",
+        "rain_threshold_mm": 50,
+        "elevation_m": 1.2,
+        "center_lat": 10.799,
+        "center_lon": 106.699,
+        "dengue_note": "Khu vực chợ Bà Chiểu – rạch Bùi Hữu Nghĩa mật độ dân cao; nước rút chậm sau mưa làm tăng nguy cơ phát sinh ổ lăng quăng.",
+        "source_ref": "Sở Xây dựng & Trung tâm Chống ngập TP.HCM"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [106.6940, 10.7940],
+          [106.6975, 10.8040],
+          [106.7035, 10.8030],
+          [106.7005, 10.7930],
+          [106.6940, 10.7940]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "kha_van_can",
+        "name": "Kha Vạn Cân",
+        "district": "Thủ Đức",
+        "cause": "rain",
+        "cause_label": "Mưa lớn",
+        "rain_threshold_mm": 40,
+        "elevation_m": 1.5,
+        "center_lat": 10.854,
+        "center_lon": 106.755,
+        "dengue_note": "Lòng chảo Chợ Thủ Đức – Tô Ngọc Vân – Kha Vạn Cân thường ngập nhanh khi mưa vừa đến lớn, cần khơi thông hố ga và diệt bọ gậy.",
+        "source_ref": "Sở Xây dựng & Trung tâm Chống ngập TP.HCM"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [106.7460, 10.8485],
+          [106.7580, 10.8615],
+          [106.7635, 10.8585],
+          [106.7525, 10.8460],
+          [106.7460, 10.8485]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "xvnt_dbp_nhc",
+        "name": "XVNT - Điện Biên Phủ - Nguyễn Hữu Cảnh",
+        "district": "Bình Thạnh",
+        "cause": "rain_tide",
+        "cause_label": "Mưa lớn + Triều cường",
+        "rain_threshold_mm": 50,
+        "elevation_m": 1.0,
+        "center_lat": 10.795,
+        "center_lon": 106.716,
+        "dengue_note": "Vùng ven rạch Văn Thánh – Nguyễn Hữu Cảnh chịu tác động kép mưa lớn và mực nước sông Sài Gòn; cần theo dõi điểm đọng nước công trường.",
+        "source_ref": "Sở Xây dựng & Trung tâm Chống ngập TP.HCM"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [106.7090, 10.7995],
+          [106.7225, 10.8015],
+          [106.7245, 10.7915],
+          [106.7115, 10.7885],
+          [106.7090, 10.7995]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "xvnt",
+        "name": "XVNT",
+        "district": "Bình Thạnh",
+        "cause": "rain",
+        "cause_label": "Mưa lớn",
+        "rain_threshold_mm": 55,
+        "elevation_m": 1.2,
+        "center_lat": 10.810,
+        "center_lon": 106.716,
+        "dengue_note": "Đoạn cuối Xô Viết Nghệ Tĩnh – Ung Văn Khiêm – bến xe Miền Đông cũ tập trung nhiều hẻm thấp, dễ tồn lưu nước mưa.",
+        "source_ref": "Sở Xây dựng & Trung tâm Chống ngập TP.HCM"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [106.7115, 10.8115],
+          [106.7195, 10.8155],
+          [106.7225, 10.8100],
+          [106.7145, 10.8050],
+          [106.7115, 10.8115]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "binh_quoi",
+        "name": "Bình Quới",
+        "district": "Bình Thạnh",
+        "cause": "tide",
+        "cause_label": "Triều cường",
+        "rain_threshold_mm": 35,
+        "elevation_m": 0.8,
+        "center_lat": 10.823,
+        "center_lon": 106.731,
+        "dengue_note": "Bán đảo Thanh Đa – Bình Quới cao trình thấp giáp sông Sài Gòn, nhiều vườn cây và rạch nhỏ thuận lợi cho muỗi Aedes sau triều rút.",
+        "source_ref": "Sở Xây dựng & Trung tâm Chống ngập TP.HCM"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [106.7200, 10.8220],
+          [106.7305, 10.8310],
+          [106.7410, 10.8270],
+          [106.7365, 10.8155],
+          [106.7235, 10.8165],
+          [106.7200, 10.8220]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "luong_dinh_cua",
+        "name": "Lương Định Của",
+        "district": "Thủ Đức",
+        "cause": "rain_tide",
+        "cause_label": "Mưa lớn + Triều cường",
+        "rain_threshold_mm": 50,
+        "elevation_m": 1.1,
+        "center_lat": 10.784,
+        "center_lon": 106.742,
+        "dengue_note": "Trục Lương Định Của – Trần Não – An Phú nhiều rạch thoát và công trình hạ tầng; cần kiểm soát hố ga, bạt phủ và vũng đọng.",
+        "source_ref": "Sở Xây dựng & Trung tâm Chống ngập TP.HCM"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [106.7320, 10.7865],
+          [106.7495, 10.7890],
+          [106.7515, 10.7810],
+          [106.7345, 10.7790],
+          [106.7320, 10.7865]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "nguyen_duy_trinh",
+        "name": "Nguyễn Duy Trinh",
+        "district": "Thủ Đức",
+        "cause": "rain",
+        "cause_label": "Mưa lớn",
+        "rain_threshold_mm": 55,
+        "elevation_m": 1.4,
+        "center_lat": 10.788,
+        "center_lon": 106.773,
+        "dengue_note": "Tuyến Nguyễn Duy Trinh qua Bình Trưng Đông – Bình Trưng Tây mặt đường hẹp, thoát nước mưa chậm dẫn đến ứ đọng ven nhà dân.",
+        "source_ref": "Sở Xây dựng & Trung tâm Chống ngập TP.HCM"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [106.7600, 10.7905],
+          [106.7845, 10.7935],
+          [106.7860, 10.7860],
+          [106.7615, 10.7830],
+          [106.7600, 10.7905]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "kenh_tan_hoa",
+        "name": "Kênh Tân Hóa",
+        "district": "Tân Phú",
+        "cause": "rain",
+        "cause_label": "Mưa lớn + Quá tải kênh",
+        "rain_threshold_mm": 50,
+        "elevation_m": 1.3,
+        "center_lat": 10.774,
+        "center_lon": 106.635,
+        "dengue_note": "Lưu vực Kênh Tân Hóa – Lò Gốm (Tân Phú, Q.6, Q.11) dân cư rất đông; mưa lớn dễ ngập cục bộ tại các hẻm nhánh.",
+        "source_ref": "Sở Xây dựng & Trung tâm Chống ngập TP.HCM"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [106.6295, 10.7875],
+          [106.6395, 10.7875],
+          [106.6425, 10.7610],
+          [106.6320, 10.7590],
+          [106.6295, 10.7875]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "binh_chieu",
+        "name": "Khu bờ bao Bình Chiểu",
+        "district": "Thủ Đức",
+        "cause": "rain_tide",
+        "cause_label": "Mưa lớn + Triều cường",
+        "rain_threshold_mm": 45,
+        "elevation_m": 1.0,
+        "center_lat": 10.892,
+        "center_lon": 106.737,
+        "dengue_note": "Vùng trũng Bình Chiểu – ĐT743 giáp Thuận An & Dĩ An thường ngập khi mưa lớn kết hợp nước từ thượng nguồn đổ về.",
+        "source_ref": "Sở Xây dựng & Trung tâm Chống ngập TP.HCM"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [106.7250, 10.8805],
+          [106.7410, 10.9070],
+          [106.7495, 10.9025],
+          [106.7355, 10.8755],
+          [106.7250, 10.8805]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "nguyen_van_qua",
+        "name": "Nguyễn Văn Quá - Phan Huy Ích",
+        "district": "Quận 12",
+        "cause": "rain",
+        "cause_label": "Mưa lớn",
+        "rain_threshold_mm": 50,
+        "elevation_m": 1.6,
+        "center_lat": 10.841,
+        "center_lon": 106.638,
+        "dengue_note": "Ranh Quận 12 – Gò Vấp (Nguyễn Văn Quá – Phan Huy Ích – Quang Trung) dễ ngập cục bộ do mật độ bê tông hóa cao và cống thoát quá tải.",
+        "source_ref": "Sở Xây dựng & Trung tâm Chống ngập TP.HCM"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [106.6285, 10.8425],
+          [106.6435, 10.8505],
+          [106.6485, 10.8415],
+          [106.6340, 10.8315],
+          [106.6285, 10.8425]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "kenh_tham_luong",
+        "name": "Kênh Tham Lương - Kênh 19.5",
+        "district": "Tân Phú",
+        "cause": "rain",
+        "cause_label": "Mưa lớn",
+        "rain_threshold_mm": 50,
+        "elevation_m": 1.4,
+        "center_lat": 10.814,
+        "center_lon": 106.617,
+        "dengue_note": "Dọc Kênh Tham Lương – Kênh 19/5 (Tân Phú – Bình Tân – Q.12) nhiều khu trọ công nhân và đất trống, dễ sinh lăng quăng sau mưa.",
+        "source_ref": "Sở Xây dựng & Trung tâm Chống ngập TP.HCM"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [106.6120, 10.8325],
+          [106.6235, 10.8330],
+          [106.6265, 10.7995],
+          [106.6115, 10.7975],
+          [106.6120, 10.8325]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "do_xuan_hop",
+        "name": "Đỗ Xuân Hợp",
+        "district": "Thủ Đức",
+        "cause": "rain",
+        "cause_label": "Mưa lớn",
+        "rain_threshold_mm": 55,
+        "elevation_m": 1.5,
+        "center_lat": 10.816,
+        "center_lon": 106.775,
+        "dengue_note": "Tuyến Đỗ Xuân Hợp – Phước Long B – Liên Phường có nhiều đoạn trũng gần rạch Chiếc, đọng nước kéo dài khi mưa lớn.",
+        "source_ref": "Sở Xây dựng & Trung tâm Chống ngập TP.HCM"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [106.7685, 10.8245],
+          [106.7775, 10.8255],
+          [106.7815, 10.8065],
+          [106.7720, 10.8055],
+          [106.7685, 10.8245]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "tran_xuan_soan",
+        "name": "Trần Xuân Soạn",
+        "district": "Quận 7",
+        "cause": "tide",
+        "cause_label": "Triều cường",
+        "rain_threshold_mm": 35,
+        "elevation_m": 0.7,
+        "center_lat": 10.750,
+        "center_lon": 106.712,
+        "dengue_note": "Tuyến đường sát mép Kênh Tẻ thường xuyên ngập sâu vào giờ đỉnh triều T9–T12, nước tràn vào hẻm dân cư tạo điểm đọng nước.",
+        "source_ref": "Sở Xây dựng & Trung tâm Chống ngập TP.HCM"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [106.6955, 10.7535],
+          [106.7265, 10.7530],
+          [106.7275, 10.7465],
+          [106.6960, 10.7475],
+          [106.6955, 10.7535]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "phuoc_kien_nha_be",
+        "name": "Phước Kiển - Nhà Bè",
+        "district": "Nhà Bè",
+        "cause": "tide",
+        "cause_label": "Triều cường",
+        "rain_threshold_mm": 35,
+        "elevation_m": 0.7,
+        "center_lat": 10.700,
+        "center_lon": 106.712,
+        "dengue_note": "Trục Lê Văn Lương – Đào Sư Tích – rạch Đỉa cao trình thấp; triều cường tràn bờ kèm bãi đất trống dễ phát sinh muỗi truyền bệnh.",
+        "source_ref": "Sở Xây dựng & Trung tâm Chống ngập TP.HCM"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [106.7010, 10.7135],
+          [106.7185, 10.7145],
+          [106.7245, 10.6915],
+          [106.7105, 10.6845],
+          [106.6990, 10.6965],
+          [106.7010, 10.7135]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "hiep_binh_chanh",
+        "name": "Hiệp Bình Chánh - QL13",
+        "district": "Thủ Đức",
+        "cause": "rain_tide",
+        "cause_label": "Mưa lớn + Triều cường",
+        "rain_threshold_mm": 45,
+        "elevation_m": 0.9,
+        "center_lat": 10.838,
+        "center_lon": 106.726,
+        "dengue_note": "Khu dân cư ven sông Sài Gòn tại Hiệp Bình Chánh có nhiều rạch nhánh chưa có cống ngăn triều hoàn chỉnh.",
+        "source_ref": "Sở Xây dựng & Trung tâm Chống ngập TP.HCM"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [106.7165, 10.8390],
+          [106.7285, 10.8475],
+          [106.7355, 10.8385],
+          [106.7225, 10.8290],
+          [106.7165, 10.8390]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "thao_dien",
+        "name": "Thảo Điền - Quốc Hương",
+        "district": "Thủ Đức",
+        "cause": "rain_tide",
+        "cause_label": "Mưa lớn + Triều cường",
+        "rain_threshold_mm": 45,
+        "elevation_m": 0.9,
+        "center_lat": 10.806,
+        "center_lon": 106.735,
+        "dengue_note": "Khu vực Quốc Hương – Nguyễn Văn Hưởng nằm trong vùng trũng uốn sông Sài Gòn, dễ ngập khi triều vượt báo động III trùng mưa.",
+        "source_ref": "Sở Xây dựng & Trung tâm Chống ngập TP.HCM"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [106.7280, 10.8080],
+          [106.7385, 10.8125],
+          [106.7425, 10.8045],
+          [106.7315, 10.7995],
+          [106.7280, 10.8080]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "tan_phong_htp",
+        "name": "Tân Phong - Huỳnh Tấn Phát",
+        "district": "Quận 7",
+        "cause": "tide",
+        "cause_label": "Triều cường + Mưa",
+        "rain_threshold_mm": 38,
+        "elevation_m": 0.8,
+        "center_lat": 10.733,
+        "center_lon": 106.737,
+        "dengue_note": "Tuyến Huỳnh Tấn Phát – Gò Ô Môi – Hoàng Quốc Việt giáp sông Nhà Bè thường ngập theo con nước triều cường mùa mưa.",
+        "source_ref": "Sở Xây dựng & Trung tâm Chống ngập TP.HCM"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [106.7295, 10.7435],
+          [106.7415, 10.7445],
+          [106.7445, 10.7225],
+          [106.7325, 10.7215],
+          [106.7295, 10.7435]
+        ]]
+      }
+    }
+  ]
+}

@@ -1,4 +1,6 @@
+import json
 import sys
+from datetime import datetime
 import pandas as pd
 
 # Set stdout to UTF-8
@@ -19,9 +21,96 @@ from src.gis_mapper import (
     create_hcmc_district_map_data,
 )
 
+try:
+    from src.mongo_data_service import mongo_data_service
+except ImportError:
+    mongo_data_service = None
+
+try:
+    from src import weather_service
+except ImportError:
+    weather_service = None
+
 # Number of trailing months of history to feed predict_future so it can
 # compute real lag_1/lag_2 features instead of falling back to 0.
 LAG_MONTHS_NEEDED = 3
+
+
+def _sync_hcmc_2026_weather_if_needed() -> None:
+    """Bổ sung thời tiết 2026 cho TP. Hồ Chí Minh nếu cache thiếu tháng 11 hoặc T10 bị hụt ngày."""
+    weather_cache_path = paths.PROCESSED_DIR / "weather_cache.csv"
+    if not weather_cache_path.exists() or weather_service is None:
+        return
+
+    try:
+        wc = pd.read_csv(weather_cache_path)
+    except Exception as exc:
+        print(f"⚠️ Could not inspect {weather_cache_path}: {exc}")
+        return
+
+    if wc.empty or not {'province', 'year', 'month'}.issubset(wc.columns):
+        return
+
+    wc['province'] = wc['province'].astype(str).str.strip()
+    wc.loc[wc['province'] == 'TP. Ho Chi Minh', 'province'] = 'TP. Hồ Chí Minh'
+
+    hcm26 = wc[(wc['province'] == 'TP. Hồ Chí Minh') & (wc['year'] == 2026)]
+    has_nov26 = not hcm26[hcm26['month'] == 11].empty
+    oct26_row = hcm26[hcm26['month'] == 10]
+    oct26_incomplete = (
+        oct26_row.empty
+        or float(oct26_row['precipitation_sum'].iloc[0] or 0.0) < 60.0
+    )
+
+    if has_nov26 and not oct26_incomplete:
+        return
+
+    print("🌦️ Syncing 2026 HCMC weather (missing T11/2026 or partial T10/2026)...")
+    try:
+        fresh_2026 = weather_service.fetch_province_weather(
+            "TP. Hồ Chí Minh", start_year=2026, end_year=2026
+        )
+        if fresh_2026.empty:
+            print("⚠️  2026 weather fetch returned empty; continuing with existing weather cache.")
+            return
+
+        fresh_2026 = fresh_2026.copy()
+        fresh_2026['province'] = 'TP. Hồ Chí Minh'
+        merged = pd.concat([wc, fresh_2026], ignore_index=True)
+        merged = (
+            merged.sort_values(['province', 'year', 'month'])
+            .drop_duplicates(subset=['province', 'year', 'month'], keep='last')
+            .reset_index(drop=True)
+        )
+        if mongo_data_service:
+            mongo_data_service.save_dataset("weather_cache", merged, weather_cache_path)
+        else:
+            merged.to_csv(weather_cache_path, index=False)
+        print(f"✅ Updated HCMC 2026 weather cache ({len(fresh_2026)} month rows).")
+    except Exception as exc:
+        print(f"⚠️  Could not sync 2026 weather ({exc}); continuing with existing cache.")
+
+
+def _load_partial_months(new_data: pd.DataFrame) -> list:
+    partial_months = new_data.attrs.get('partial_months', [])
+    if partial_months:
+        return list(partial_months)
+    partial_path = paths.PROCESSED_DIR / "partial_months.json"
+    if partial_path.exists():
+        try:
+            loaded = json.loads(partial_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, list):
+                return loaded
+        except Exception:
+            pass
+    return []
+
+
+def _save_df(dataset_key: str, df: pd.DataFrame, local_path) -> None:
+    if mongo_data_service:
+        mongo_data_service.save_dataset(dataset_key, df, local_path)
+    else:
+        df.to_csv(local_path, index=False)
 
 
 def _load_combined_weather_data() -> pd.DataFrame:
@@ -81,6 +170,9 @@ def main():
 
     print(f"✅ Processed {len(new_data)} aggregated records.")
 
+    # Sync 2026 HCMC weather before merging features
+    _sync_hcmc_2026_weather_if_needed()
+
     # Merge monthly weather lag features (rain_lag_1, temp_lag_1, humidity_lag_1)
     weather_cache_df = _load_combined_weather_data()
     if not weather_cache_df.empty:
@@ -88,29 +180,68 @@ def main():
     else:
         print("⚠️  No weather cache found; province model will use base features.")
 
-    # Save to processed folder
+    partial_months = _load_partial_months(new_data)
+    if partial_months:
+        print(f"ℹ️  Detected partial trailing month(s): {partial_months}")
+
+    # Save to processed folder & MongoDB
     paths.PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
-    new_data.to_csv(paths.HISTORICAL_CSV, index=False)
-    new_data.to_csv(paths.PROCESSED_DIR / "historical_weather.csv", index=False)
+    _save_df("historical", new_data, paths.HISTORICAL_CSV)
+    _save_df("historical_weather", new_data, paths.PROCESSED_DIR / "historical_weather.csv")
 
     # 2. Train Model and Predict (Province Level - 34 Provinces)
     print("\n--- 2. Training Predictive Model (Province Level) ---")
-    model_bundle = train_model(new_data)
+    model_bundle = train_model(
+        new_data,
+        exclude_partial_months=partial_months,
+        use_log_target=True,
+    )
 
     map_df = new_data
     if model_bundle:
-        print("\n--- 3. Generating Province Predictions ---")
+        print("\n--- 3. Generating 2027 Province Predictions (via bridge month) ---")
 
-        unique_dates = sorted(new_data['date'].unique())
-        cutoff_dates = unique_dates[-LAG_MONTHS_NEEDED:]
-        recent_history = new_data[new_data['date'].isin(cutoff_dates)]
+        latest_year = int(new_data['year'].max())
+        latest_year_df = new_data[new_data['year'] == latest_year]
+        active_provs = sorted(latest_year_df['province'].unique())
+        latest_month = int(latest_year_df['month'].max())
+        months_to_end_of_year = max(0, 12 - latest_month)
+        target_year = latest_year + 1
+        n_steps = months_to_end_of_year + 3
 
-        predictions = predict_future(model_bundle, recent_history, weather_df=weather_cache_df)
+        recent_frames = [
+            new_data[new_data['province'] == prov].sort_values('date').tail(LAG_MONTHS_NEEDED)
+            for prov in active_provs
+        ]
+        recent_history = pd.concat(recent_frames, ignore_index=True) if recent_frames else new_data.copy()
+
+        predictions_all = predict_future(
+            model_bundle,
+            recent_history,
+            n_months=n_steps,
+            weather_df=weather_cache_df,
+            partial_month_overrides=partial_months,
+        )
+
+        bridge_preds = predictions_all[predictions_all['year'] == latest_year].copy()
+        target_preds = predictions_all[
+            (predictions_all['year'] == target_year) & (predictions_all['month'].isin([1, 2, 3]))
+        ].copy()
+        if target_preds.empty:
+            target_preds = predictions_all.copy()
+
+        target_preds = target_preds.sort_values(['province', 'year', 'month']).reset_index(drop=True)
+        target_preds['step'] = target_preds.groupby('province').cumcount() + 1
+
+        out_cols = [c for c in ['province', 'year', 'month', 'step', 'month_label', 'predicted_cases'] if c in target_preds.columns]
+        predictions_out = target_preds[out_cols].copy()
+        predictions_path = paths.PREDICTIONS_CSV
+        _save_df("latest_predictions", predictions_out, predictions_path)
+        print(f"✅ Province predictions saved to {predictions_path} ({len(predictions_out)} rows)")
 
         latest_date = new_data['date'].max()
         latest_data_subset = new_data[new_data['date'] == latest_date]
-
-        step1_preds = predictions[predictions['step'] == 1] if 'step' in predictions.columns else predictions
+        step1_preds = predictions_out[predictions_out['step'] == 1] if 'step' in predictions_out.columns else predictions_out
         map_df = pd.merge(
             latest_data_subset,
             step1_preds[['province', 'predicted_cases']],
@@ -118,11 +249,37 @@ def main():
             how='left'
         )
 
-        out_cols = [c for c in ['province', 'year', 'month', 'step', 'month_label', 'predicted_cases'] if c in predictions.columns]
-        predictions_out = predictions[out_cols].copy()
-        predictions_path = paths.PREDICTIONS_CSV
-        predictions_out.to_csv(predictions_path, index=False)
-        print(f"✅ Province predictions saved to {predictions_path}")
+        summary_payload = {
+            "updated_at": datetime.now().isoformat(),
+            "source_2026_file": "data/raw/sxh2026.xlsx" if (paths.RAW_DATA_DIR / "sxh2026.xlsx").exists() else None,
+            "total_cases_2026": int(new_data[new_data['year'] == 2026]['cases'].sum()),
+            "partial_months": partial_months,
+            "bridge_predictions": [
+                {
+                    "province": str(r['province']),
+                    "year": int(r['year']),
+                    "month": int(r['month']),
+                    "month_label": str(r['month_label']),
+                    "predicted_cases": round(float(r['predicted_cases']), 2),
+                }
+                for _, r in bridge_preds.iterrows()
+            ],
+            "target_predictions_2027": [
+                {
+                    "province": str(r['province']),
+                    "year": int(r['year']),
+                    "month": int(r['month']),
+                    "step": int(r['step']),
+                    "month_label": str(r['month_label']),
+                    "predicted_cases": round(float(r['predicted_cases']), 2),
+                }
+                for _, r in predictions_out.iterrows()
+            ],
+            "province_model_metrics": model_bundle.get('metrics', {}),
+        }
+        summary_path = paths.PROCESSED_DIR / "forecast_2027_summary.json"
+        summary_path.write_text(json.dumps(summary_payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"✅ 2027 forecast summary saved to {summary_path}")
     else:
         print("⚠️  Skipping province predictions - not enough historical data to train a model yet.")
 
@@ -143,7 +300,7 @@ def main():
         if dist_bundle:
             dist_predictions = predict_future_districts(dist_bundle, dist_df, weather_df=hcmc_weather_df, n_months=3)
             if not dist_predictions.empty:
-                dist_predictions.to_csv(paths.DISTRICT_PREDICTIONS_CSV, index=False)
+                _save_df("hcmc_district_predictions", dist_predictions, paths.DISTRICT_PREDICTIONS_CSV)
                 print(f"✅ HCMC district predictions saved to {paths.DISTRICT_PREDICTIONS_CSV} ({len(dist_predictions)} rows)")
         else:
             print("⚠️  Skipping HCMC district predictions - insufficient district data.")

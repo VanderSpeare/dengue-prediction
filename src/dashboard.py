@@ -70,6 +70,26 @@ except ImportError:
         normalize_hcmc_district_name,
     )
 
+try:
+    import gis_metrics
+except ImportError:
+    from src import gis_metrics
+
+try:
+    import weather_multisource_service
+except ImportError:
+    from src import weather_multisource_service
+
+try:
+    import hcmc_official_cases_service
+except ImportError:
+    from src import hcmc_official_cases_service
+
+try:
+    import experiment_v2_service
+except ImportError:
+    from src import experiment_v2_service
+
 # Import Weather Service with Parallel Data Source Support
 try:
     import weather_service
@@ -187,162 +207,55 @@ def _apply_user_location_to_map(fig, user_loc, zoom=13):
 st.set_page_config(
     page_title="Hệ thống Giám sát & Dự Báo Dịch Sốt xuất huyết",
     layout="wide",
-    page_icon="🦟"
+    page_icon="🦟",
+    initial_sidebar_state="collapsed",
 )
 
-# Giao diện kiểu trang KAF: nạp CSS + bảng điều khiển giao diện, rồi dựng khung trang.
+# Khởi tạo trạng thái giao diện thân thiện người cao tuổi & điều hướng HCDC
 import ui_theme as ui
 import kaf_layout
+import ui_redesign_components
+import ui_map_section
+import ui_forecast_section
+import ui_gemini_chat
+import ui_hcdc_portal
 
+st.session_state["ui_font"] = "xlarge" if st.session_state.get("large_font_mode", False) else "large"
 ui.apply_theme()
-# Khung trang (header, banner, các khối). Các chức năng bên dưới được đổ vào từng khối.
-_kaf_sec = kaf_layout.build_kaf_page()
+if st.session_state.get("large_font_mode", False):
+    st.markdown("<style>:root{--fs-scale:1.22 !important;}</style>", unsafe_allow_html=True)
 
-# ---------------------------------------------------------------------------
-# Database Status Badge (Đầu trang — đèn xanh / đỏ)
-# ---------------------------------------------------------------------------
-if mongo_data_service.is_connected:
-    st.markdown(
-        f'<div class="kaf-db-status" title="MongoDB đã kết nối ({mongo_data_service.db_name})">'
-        '<span>🟢</span>'
-        f'<span>MongoDB · {mongo_data_service.db_name}</span>'
-        '</div>',
-        unsafe_allow_html=True,
-    )
-else:
-    st.markdown(
-        '<div class="kaf-db-status" title="Lưu trữ cục bộ (Local CSV) — Chưa kết nối MongoDB">'
-        '<span>🔴</span>'
-        '<span>Database: Local CSV</span>'
-        '</div>',
-        unsafe_allow_html=True,
-    )
+st.session_state.setdefault("hcdc_auth_service", DoctorAuthService())
+_existing_doc = st.session_state.get("auth_doctor") or st.session_state.get("hcdc_doctor_profile")
+if "active_view" not in st.session_state:
+    st.session_state["active_view"] = "public"
+if st.session_state["active_view"] == "hcdc_login" and _existing_doc:
+    st.session_state["active_view"] = "hcdc_portal"
+elif st.session_state["active_view"] == "hcdc_portal" and not _existing_doc:
+    st.session_state["active_view"] = "hcdc_login"
 
-# ---------------------------------------------------------------------------
-# Sidebar Role Switcher & HCDC Officer Authentication
-# ---------------------------------------------------------------------------
-if "hcdc_auth_service" not in st.session_state:
-    st.session_state["hcdc_auth_service"] = DoctorAuthService()
-
-with st.sidebar.expander("🛡️ Vai trò & Quyền HCDC", expanded=False):
-    _user_role = st.radio(
-        "Đối tượng sử dụng:",
-        [
-            "👥 Người dân / Cộng đồng",
-            "👨‍⚕️ Cán bộ Y tế / HCDC (Quản lý dịch)",
-        ],
-        key="user_role_selector",
-    )
-    if _user_role.startswith("👨‍⚕️"):
-        _active_doc = st.session_state.get("hcdc_doctor_profile")
-        if _active_doc:
-            st.success(f"✅ Đã đăng nhập: **{_active_doc.get('full_name', '')}**")
-            st.caption(f"🏥 {_active_doc.get('specialty', '')} · {_active_doc.get('room', '')}")
-            if st.button("🚪 Đăng xuất HCDC", key="btn_hcdc_logout", use_container_width=True):
-                _tok = st.session_state.get("hcdc_session_token")
-                if _tok:
-                    st.session_state["hcdc_auth_service"].logout_doctor(_tok)
-                st.session_state.pop("hcdc_session_token", None)
-                st.session_state.pop("hcdc_doctor_profile", None)
-                st.rerun()
-        else:
-            st.caption("Đăng nhập để duyệt phản ánh cộng đồng & điều phối xử lý ổ dịch.")
-            with st.form("hcdc_login_form"):
-                _u_inp = st.text_input("Tài khoản cán bộ", value="bs_nguyenvana", key="hcdc_user_inp")
-                _p_inp = st.text_input("Mật khẩu", type="password", value="", placeholder="Nhập mật khẩu", key="hcdc_pass_inp")
-                _login_sub = st.form_submit_button("🔐 Đăng nhập HCDC", use_container_width=True)
-                if _login_sub:
-                    _db_conn = mongo_data_service.db if mongo_data_service.is_connected else None
-                    _auth_res = st.session_state["hcdc_auth_service"].authenticate_doctor(_u_inp, _p_inp, mongo_db=_db_conn)
-                    if _auth_res:
-                        _tok, _prof = _auth_res
-                        st.session_state["hcdc_session_token"] = _tok
-                        st.session_state["hcdc_doctor_profile"] = (
-                            _prof.model_dump() if hasattr(_prof, "model_dump") else _prof.dict()
-                        )
-                        st.success(f"Chào mừng {_prof.full_name}!")
-                        st.rerun()
-                    else:
-                        st.error("Sai tài khoản hoặc mật khẩu.")
-            st.caption("💡 Demo hội đồng: `bs_nguyenvana` / `Bacsi@123`")
-
-is_hcdc_officer = bool(
-    st.session_state.get("user_role_selector", "").startswith("👨‍⚕️")
-    and st.session_state.get("hcdc_doctor_profile")
+_active_view = st.session_state.get("active_view", "public")
+_hcdc_page = st.session_state.get("hcdc_active_page", "pins")
+_kaf_sec = kaf_layout.build_redesigned_page(view_mode=_active_view)
+ui_redesign_components.render_top_navbar(
+    _kaf_sec["navbar"],
+    view_mode=_active_view,
+    doctor_profile=_existing_doc,
+    hcdc_page=_hcdc_page,
 )
-active_hcdc_officer = st.session_state.get("hcdc_doctor_profile") or {}
 
-# ---------------------------------------------------------------------------
-# Sidebar Management (Tất cả nằm trong ⚙️, dạng drop box ký hiệu + tên chức năng)
-# ---------------------------------------------------------------------------
-uploaded_file = None
-_sb_options = [
-    "⋮ Tùy chỉnh",
-    "📍 Giám sát dịch tễ",
-    "🗄️ Cơ sở dữ liệu",
-    "📁 Dữ liệu dịch tễ",
-    "🗺️ Tải bản đồ GeoJSON",
-]
-
-with st.sidebar.expander("⚙️", expanded=False):
-    _sb_func = st.selectbox(
-        "⚙️ Chức năng",
-        _sb_options,
-        key="sb_func_dropbox",
-        label_visibility="collapsed",
+is_hcdc_officer = bool(_existing_doc)
+active_hcdc_officer = (
+    _existing_doc
+    if isinstance(_existing_doc, dict)
+    else (
+        _existing_doc.model_dump()
+        if hasattr(_existing_doc, "model_dump")
+        else (_existing_doc.dict() if hasattr(_existing_doc, "dict") else {})
     )
+)
 
-    if _sb_func == "⋮ Tùy chỉnh":
-        ui.render_customize_panel()
-
-    elif _sb_func == "📍 Giám sát dịch tễ":
-        st.caption("🗺️ Hỗ trợ 4 cấp độ: **Phố > Phường > Quận > Toàn Quốc** kèm khoanh vùng bán kính ổ dịch trực quan.")
-
-    elif _sb_func == "🗄️ Cơ sở dữ liệu":
-        if mongo_data_service.is_connected:
-            st.caption(f"🟢 Đã kết nối MongoDB Atlas (`{mongo_data_service.db_name}`)")
-        else:
-            st.caption("🟡 Lưu trữ: Dữ liệu cục bộ (Local CSV)")
-            if st.button("🔌 Kết nối lại MongoDB Atlas", key="sb_reconnect_mongo", use_container_width=True):
-                if mongo_data_service.connect():
-                    st.success("Kết nối MongoDB thành công!")
-                    st.rerun()
-                else:
-                    st.error("Chưa kết nối được. Vui lòng mở IP Access List (0.0.0.0/0) trên MongoDB Atlas Network Access.")
-
-    elif _sb_func == "📁 Dữ liệu dịch tễ":
-        uploaded_file = st.file_uploader("📤 Tải lên dữ liệu bệnh nhân mới (Excel)", type=['xlsx'])
-
-    elif _sb_func == "🗺️ Tải bản đồ GeoJSON":
-        if paths.MAP_OUTPUT_FILE.exists():
-            with open(paths.MAP_OUTPUT_FILE, 'rb') as f:
-                st.download_button(
-                    "🗺️ Tải Bản Đồ Tỉnh GeoJSON",
-                    f,
-                    "dengue_map.geojson",
-                    key="sb_dl_map_geojson",
-                    use_container_width=True,
-                )
-        hcmc_map_geojson_path = getattr(paths, 'HCMC_MAP_OUTPUT_FILE', paths.OUTPUTS_DIR / "hcmc_districts_risk.geojson")
-        if hcmc_map_geojson_path.exists():
-            with open(hcmc_map_geojson_path, 'rb') as f:
-                st.download_button(
-                    "🏙️ Tải Bản Đồ Quận TP.HCM GeoJSON",
-                    f,
-                    "hcmc_districts_risk.geojson",
-                    key="sb_dl_hcmc_dist_geojson",
-                    use_container_width=True,
-                )
-        clusters_geojson_path = getattr(paths, 'EPIDEMIC_CLUSTERS_GEOJSON', paths.OUTPUTS_DIR / "epidemic_clusters.geojson")
-        if clusters_geojson_path.exists():
-            with open(clusters_geojson_path, 'rb') as f:
-                st.download_button(
-                    "🎯 Tải Bản Đồ Khoanh Vùng Ổ Dịch GeoJSON",
-                    f,
-                    "epidemic_clusters.geojson",
-                    key="sb_dl_clusters_geojson",
-                    use_container_width=True,
-                )
+uploaded_file = None
 
 
 @st.cache_data
@@ -515,6 +428,16 @@ def load_cleaned_station_weather_csv():
     if not p.exists():
         return pd.DataFrame()
     return pd.read_csv(p)
+
+
+@st.cache_data(show_spinner=False)
+def load_hcmc_official_cases_dataset():
+    return hcmc_official_cases_service.load_hcmc_official_excel()
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def load_experiment_v2_summary():
+    return experiment_v2_service.load_experiment_v2_summary()
 
 
 TEMP_ANOMALIES_FILE = getattr(paths, "TEMP_ANOMALIES_FILE", paths.PROCESSED_DIR / "temperature_anomalies.json")
@@ -1310,8 +1233,15 @@ def build_arcgis_extended_layers(
     level_code: str,
     sel_prov: str,
     sel_dist: str = "Tất cả Quận/Huyện",
+    lag: int = 0,
+    live: bool = False,
 ):
-    """Chuẩn bị dữ liệu cho Heatmap thời gian, Risk Map 4 mức & 3 lớp chồng GIS trên ArcGIS."""
+    """Chuẩn bị dữ liệu cho Heatmap thời gian, Risk Map 4 mức & 3 lớp chồng GIS trên ArcGIS.
+
+    lag: độ trễ khí tượng (0 = cùng tháng, 1 = tháng trước) so với tháng ca bệnh đang chọn.
+    TP.HCM dùng chuỗi khí tượng theo tháng thật; các tỉnh dùng historical_weather.csv
+    (cột *_lag_1 = khí tượng của tháng liền trước tháng ghi nhận).
+    """
     hist_df = load_historical()
     dist_df = load_district_breakdown()
     ward_data = load_ward_breakdown()
@@ -1525,6 +1455,24 @@ def build_arcgis_extended_layers(
                     pred_v = round(cur_v * max(0.35, min(2.5, ratio if ratio > 0 else prov_ratio)), 1)
                     tier = _classify_risk_tier(pred_v, scope="local" if level_code in ("L1", "L2") else "district")
                     chg_pct = round(((pred_v - cur_v) / max(cur_v, 1.0)) * 100.0, 1)
+                    if level_code in ("L1", "L2"):
+                        w_nm = str(r.get("ward") or "").strip()
+                        d_nm = normalize_hcmc_district_name(r.get("district", ""))
+                        reg_info = {
+                            "predicted_cases": pred_v,
+                            "current_cases": int(cur_v),
+                            "change_pct": chg_pct,
+                            **tier,
+                        }
+                        if w_nm and w_nm not in gis_metrics.UNKNOWN_WARD_LABELS:
+                            regions_map[gis_metrics.ward_feature_key(w_nm, d_nm)] = reg_info
+                        agg_d = regions_map.setdefault(d_nm, {"predicted_cases": 0.0, "current_cases": 0, "change_pct": 0.0})
+                        agg_d["predicted_cases"] = round(agg_d["predicted_cases"] + pred_v, 1)
+                        agg_d["current_cases"] = int(agg_d["current_cases"] + cur_v)
+                        agg_d["change_pct"] = round(
+                            ((agg_d["predicted_cases"] - agg_d["current_cases"]) / max(agg_d["current_cases"], 1.0)) * 100.0, 1
+                        )
+                        agg_d.update(_classify_risk_tier(agg_d["predicted_cases"], scope="district"))
                     points_list.append({
                         "lat": float(r["lat"]),
                         "lon": float(r["lon"]),
@@ -1554,18 +1502,40 @@ def build_arcgis_extended_layers(
         return "low", "Ít thuận lợi (khô / mát)", "#64748b"
 
     # Tra cứu dữ liệu trạm HCMC theo (sel_year, sel_month) hoặc tháng gần nhất
+    # Khí tượng TP.HCM: chuỗi theo tháng thật -> lùi `lag` tháng.
+    # Các tỉnh: cột *_lag_1 đã là khí tượng của tháng liền trước -> lag=0 lấy hàng tháng kế tiếp.
+    hcmc_y, hcmc_m = gis_metrics.shift_ym(sel_year, sel_month, -int(lag))
+    prov_y, prov_m = gis_metrics.shift_ym(sel_year, sel_month, 1 - int(lag))
+    rain_field = weather_multisource_service.get_station_rain_for_month(
+        sel_year,
+        sel_month,
+        lag=int(lag),
+        scope="hcmc" if (level_code != "L4" and is_hcmc_scope) else "national",
+    )
+    flood_zones_geojson = (
+        weather_multisource_service.load_hcmc_flood_zones_enriched(
+            sel_year,
+            sel_month,
+            lag=int(lag),
+            district_cases=cur_dist_cases,
+        )
+        if (level_code != "L4" and is_hcmc_scope)
+        else None
+    )
+    city_weather = None
+
     hcmc_row = None
     if not hcmc_w_df.empty:
-        sub_hw = hcmc_w_df[(hcmc_w_df["year"] == sel_year) & (hcmc_w_df["month"] == sel_month)]
+        sub_hw = hcmc_w_df[(hcmc_w_df["year"] == hcmc_y) & (hcmc_w_df["month"] == hcmc_m)]
         if sub_hw.empty:
-            sub_hw = hcmc_w_df[hcmc_w_df["month"] == sel_month]
+            sub_hw = hcmc_w_df[hcmc_w_df["month"] == hcmc_m]
         if not sub_hw.empty:
             hcmc_row = sub_hw.iloc[0]
 
     if level_code == "L4":
         for prov, coords in VN_PROVINCE_COORDS.items():
             rain_mm, temp_c, hum_pct, pm25, wind_kmh = None, None, None, None, None
-            source_note = f"T{sel_month:02d}/{sel_year}"
+            source_note = f"T{hcmc_m:02d}/{hcmc_y}"
             if "Hồ Chí Minh" in prov and hcmc_row is not None:
                 rain_mm = float(hcmc_row.get("precipitation_sum", 0) or 0)
                 temp_c = float(hcmc_row.get("temp_mean", 0) or 0)
@@ -1574,8 +1544,8 @@ def build_arcgis_extended_layers(
                 wind_kmh = float(hcmc_row["wind_speed_mean"]) if pd.notna(hcmc_row.get("wind_speed_mean")) else None
             if (rain_mm is None or temp_c is None) and not hw_df.empty:
                 pw = hw_df[hw_df["province"] == prov]
-                exact = pw[(pw["year"] == sel_year) & (pw["month"] == sel_month)]
-                pick = exact if not exact.empty else pw[pw["month"] == sel_month]
+                exact = pw[(pw["year"] == prov_y) & (pw["month"] == prov_m)]
+                pick = exact if not exact.empty else pw[pw["month"] == prov_m]
                 if pick.empty and not pw.empty:
                     pick = pw.sort_values(["year", "month"], ascending=False)
                 if not pick.empty:
@@ -1597,14 +1567,15 @@ def build_arcgis_extended_layers(
                     "pm25": round(pm25, 1) if pm25 is not None else None,
                     "wind_kmh": round(wind_kmh, 1) if wind_kmh is not None else None,
                     "aedes_index": a_idx,
+                    "aedes_score": gis_metrics.aedes_score(temp_c or 0.0, hum_pct or 0.0, rain_mm),
                     "aedes_label": a_lbl,
                     "period": source_note,
                     "color": w_col,
                 })
     else:
-        # Khí tượng cho địa phương đang chọn (TP.HCM dùng trạmWeatherData HCMC gắn tại các quận)
+        # Khí tượng cho địa phương đang chọn.
         rain_mm, temp_c, hum_pct, pm25, wind_kmh = 0.0, 27.0, 75.0, None, None
-        source_note = f"T{sel_month:02d}/{sel_year}"
+        source_note = f"T{hcmc_m:02d}/{hcmc_y}"
         has_weather = False
         if is_hcmc_scope and hcmc_row is not None:
             rain_mm = float(hcmc_row.get("precipitation_sum", 0) or 0)
@@ -1616,8 +1587,8 @@ def build_arcgis_extended_layers(
             has_weather = True
         elif not hw_df.empty and sel_prov:
             pw = hw_df[hw_df["province"] == sel_prov]
-            exact = pw[(pw["year"] == sel_year) & (pw["month"] == sel_month)]
-            pick = exact if not exact.empty else pw[pw["month"] == sel_month]
+            exact = pw[(pw["year"] == prov_y) & (pw["month"] == prov_m)]
+            pick = exact if not exact.empty else pw[pw["month"] == prov_m]
             if pick.empty and not pw.empty:
                 pick = pw.sort_values(["year", "month"], ascending=False)
             if not pick.empty:
@@ -1625,35 +1596,32 @@ def build_arcgis_extended_layers(
                 rain_mm = _safe_float(r0.get("rain_lag_1"), 0.0)
                 temp_c = _safe_float(r0.get("temp_lag_1"), 0.0)
                 hum_pct = _safe_float(r0.get("humidity_lag_1"), 0.0)
-                source_note = f"T{int(r0['month']):02d}/{int(r0['year'])}"
+                source_note = f"T{prov_m:02d}/{prov_y}"
                 has_weather = True
 
         if has_weather:
             a_idx, a_lbl, w_col = _weather_tier(rain_mm, temp_c, hum_pct)
+            a_score = gis_metrics.aedes_score(temp_c, hum_pct, rain_mm)
             if is_hcmc_scope:
-                seen_coords = set()
-                for dn, c in HCMC_DISTRICT_COORDS.items():
-                    norm_dn = normalize_hcmc_district_name(dn)
-                    if sel_dist and sel_dist != "Tất cả Quận/Huyện" and normalize_hcmc_district_name(sel_dist) != norm_dn:
-                        continue
-                    key_pt = (round(float(c["lat"]), 4), round(float(c["lon"]), 4))
-                    if key_pt in seen_coords:
-                        continue
-                    seen_coords.add(key_pt)
-                    weather_overlay.append({
-                        "lat": float(c["lat"]),
-                        "lon": float(c["lon"]),
-                        "name": f"Trạm Khí tượng {norm_dn}",
-                        "rain_mm": round(rain_mm, 1),
-                        "temp_c": round(temp_c, 1),
-                        "humidity_pct": round(hum_pct, 1),
-                        "pm25": round(pm25, 1) if pm25 is not None else None,
-                        "wind_kmh": round(wind_kmh, 1) if wind_kmh is not None else None,
-                        "aedes_index": a_idx,
-                        "aedes_label": a_lbl,
-                        "period": source_note,
-                        "color": w_col,
-                    })
+                # Bối cảnh khí tượng TP.HCM tổng hợp từ 28 trạm đa nguồn
+                rf_stations = rain_field.get("stations") or []
+                city_weather = {
+                    "name": "Bối cảnh khí tượng TP.HCM",
+                    "rain_mm": round(rain_mm, 1),
+                    "rain_min": rain_field.get("min_rain", round(rain_mm, 1)),
+                    "rain_max": rain_field.get("max_rain", round(rain_mm, 1)),
+                    "rain_mean": rain_field.get("mean_rain", round(rain_mm, 1)),
+                    "station_count": len(rf_stations),
+                    "sources_summary": rain_field.get("sources_summary", ""),
+                    "temp_c": round(temp_c, 1),
+                    "humidity_pct": round(hum_pct, 1),
+                    "pm25": round(pm25, 1) if pm25 is not None else None,
+                    "wind_kmh": round(wind_kmh, 1) if wind_kmh is not None else None,
+                    "aedes_score": a_score,
+                    "aedes_label": gis_metrics.aedes_label(a_score),
+                    "period": rain_field.get("period_label") or source_note,
+                    "lag": int(lag),
+                }
             else:
                 lat, lon = _lookup_province_coords(sel_prov)
                 if lat is not None:
@@ -1667,6 +1635,7 @@ def build_arcgis_extended_layers(
                         "pm25": None,
                         "wind_kmh": None,
                         "aedes_index": a_idx,
+                        "aedes_score": a_score,
                         "aedes_label": a_lbl,
                         "period": source_note,
                         "color": w_col,
@@ -1870,18 +1839,29 @@ def build_arcgis_extended_layers(
                     "radius_meters": int(max(180, min(1500, rad_val))),
                 })
 
-    temp_layer_data = build_realtime_temperature_layer(
-        sel_year=sel_year,
-        sel_month=sel_month,
-        level_code=level_code,
-        sel_prov=sel_prov,
-        sel_dist=sel_dist,
+    # Nhiệt độ Live (Open-Meteo) chỉ dựng khi người dùng bật chế độ "Thời gian thực":
+    # nếu không, các lớp khí tượng đồng bộ đúng tháng ca bệnh (không trộn Live hôm nay với ca lịch sử).
+    temp_layer_data = (
+        build_realtime_temperature_layer(
+            sel_year=sel_year,
+            sel_month=sel_month,
+            level_code=level_code,
+            sel_prov=sel_prov,
+            sel_dist=sel_dist,
+        )
+        if live
+        else {"stations": [], "anomalies": [], "summary": {"is_live": False}}
     )
 
     return {
         "selected_year": int(sel_year),
         "selected_month": int(sel_month),
         "level_code": level_code,
+        "lag": int(lag),
+        "live": bool(live),
+        "city_weather": city_weather,
+        "rain_field": rain_field,
+        "flood_zones_geojson": flood_zones_geojson,
         "available_months": [int(m) for m in avail_months],
         "heatmap_timeline": heatmap_timeline,
         "temperature_layer": temp_layer_data,
@@ -1941,6 +1921,13 @@ def _handle_map_component_event(map_event):
             build_realtime_temperature_layer.clear()
             build_arcgis_extended_layers.clear()
         st.session_state["_last_anom_ts"] = ts
+    elif action == "ask_ai_region" and ts != st.session_state.get("_last_ask_ai_ts"):
+        st.session_state["pending_gis_ai_query"] = dict(map_event)
+        st.session_state["_last_ask_ai_ts"] = ts
+        try:
+            st.rerun(scope="app")
+        except TypeError:
+            st.rerun()
 
 
 @_st_fragment
@@ -1955,43 +1942,27 @@ def _render_main_interactive_map(
     geojson_data=None,
     choropleth_values=None,
     extended_layers=None,
+    arcgis_config=None,
+    hud_summary=None,
+    hcmc_case_circle=None,
+    period_meta=None,
+    flood_zones_summary=None,
 ):
     """Render bản đồ tương tác đa chiều được cô lập trong fragment để tránh load lại toàn trang."""
     st.markdown(f"**{title}**")
     saved_pins = load_cached_pins()
 
-    _map_modes = [
-        "🌐 Bản đồ ArcGIS Maps SDK (2D/3D Đa lớp - Chuyên gia & HCDC)",
-        "🍃 Bản đồ Leaflet (Tương tác Nhanh - Cộng đồng)",
-        "🔀 Chế độ Song Song (ArcGIS + Leaflet Đa chiều)",
-    ]
-    _default_idx = 0 if is_hcdc_officer else 1
-    if st.session_state.get("user_location"):
-        _col_mode, _col_pin_loc = st.columns([4, 1])
-        with _col_mode:
-            map_engine_mode = st.radio(
-                "🧭 Chọn Nền Tảng Bản Đồ Hiển Thị:",
-                _map_modes,
-                index=_default_idx,
-                horizontal=True,
-                key="map_engine_mode_radio",
-            )
-        with _col_pin_loc:
-            if st.button("📌 Ghim tại vị trí của tôi", key="pin_at_my_loc_btn", use_container_width=True):
-                _ul = st.session_state["user_location"]
-                st.session_state["draft_map_pin"] = {
-                    "lat": float(_ul["lat"]),
-                    "lon": float(_ul["lon"]),
-                    "ts": int(datetime.now().timestamp() * 1000),
-                }
-    else:
-        map_engine_mode = st.radio(
-            "🧭 Chọn Nền Tảng Bản Đồ Hiển Thị:",
-            _map_modes,
-            index=_default_idx,
-            horizontal=True,
-            key="map_engine_mode_radio",
-        )
+    # Nền tảng bản đồ do Thanh công cụ phải (ui_map_section) quyết định.
+    map_engine_mode = st.session_state.get("map_engine_mode_radio") or ""
+    is_arcgis_mode = "ArcGIS" in map_engine_mode
+    if not is_arcgis_mode and st.session_state.get("user_location"):
+        if st.button("📌 Ghim tại vị trí của tôi", key="pin_at_my_loc_btn"):
+            _ul = st.session_state["user_location"]
+            st.session_state["draft_map_pin"] = {
+                "lat": float(_ul["lat"]),
+                "lon": float(_ul["lon"]),
+                "ts": int(datetime.now().timestamp() * 1000),
+            }
 
     common_kwargs = dict(
         center_lat=center_lat,
@@ -2007,23 +1978,27 @@ def _render_main_interactive_map(
         user_location=st.session_state.get("user_location"),
         selected_pin=st.session_state.get("draft_map_pin"),
     )
-    arcgis_kwargs = dict(common_kwargs, extended_layers=extended_layers or {})
+    arcgis_kwargs = dict(
+        common_kwargs,
+        extended_layers=extended_layers or {},
+        arcgis_config=arcgis_config or {},
+        hcmc_case_circle=hcmc_case_circle,
+    )
 
-    if "Song Song" in map_engine_mode:
-        col_arc, col_leaf = st.columns(2)
-        with col_arc:
-            st.caption("🌐 **ArcGIS Maps SDK for JavaScript 4.29** (2D/3D, LayerList & Geodesic Buffer)")
-            arc_event = _arcgis_pin_map(**arcgis_kwargs, key="main_arcgis_interactive_map")
-        with col_leaf:
-            st.caption("🍃 **Leaflet OpenStreetMap** (Nhẹ, Tương tác cộng đồng nhanh)")
-            leaf_event = _interactive_pin_map(**common_kwargs, key="main_unified_interactive_map")
-        _handle_map_component_event(arc_event)
-        _handle_map_component_event(leaf_event)
-    elif "ArcGIS" in map_engine_mode:
+    if is_arcgis_mode:
+        # ArcGIS = phân tích Dịch tễ ↔ Môi trường (chỉ xem; không tạo ghim)
         arc_event = _arcgis_pin_map(**arcgis_kwargs, key="main_arcgis_interactive_map")
         _handle_map_component_event(arc_event)
     else:
-        leaf_event = _interactive_pin_map(**common_kwargs, key="main_unified_interactive_map")
+        # OpenStreetMap = Cộng đồng & Ghim phản ánh + HUD 2026 + Radar
+        leaf_kwargs = dict(
+            common_kwargs,
+            hud_summary=hud_summary,
+            hcmc_case_circle=hcmc_case_circle,
+            period_meta=period_meta or {},
+            flood_zones_summary=flood_zones_summary or [],
+        )
+        leaf_event = _interactive_pin_map(**leaf_kwargs, key="main_unified_interactive_map")
         _handle_map_component_event(leaf_event)
 
     _saved_notice = st.session_state.pop("_pin_saved_notice", None)
@@ -2042,6 +2017,14 @@ clusters_df = load_epidemic_clusters()
 hcmc_hotspots_df = load_hcmc_hotspots()
 predictions_df = load_predictions()
 hcmc_dist_preds_df = load_hcmc_district_predictions()
+experiment_v2_summary = load_experiment_v2_summary()
+
+_ss_up_df = st.session_state.get("uploaded_data")
+if isinstance(_ss_up_df, pd.DataFrame) and not _ss_up_df.empty:
+    if not df.empty:
+        df = pd.concat([df, _ss_up_df], ignore_index=True).drop_duplicates(subset=["date", "province"], keep="last")
+    else:
+        df = _ss_up_df
 
 if uploaded_file:
     st.sidebar.success("⏳ Đang xử lý dữ liệu...")
@@ -2059,6 +2042,90 @@ if uploaded_file:
         mongo_data_service.save_dataset("historical", df, paths.HISTORICAL_CSV)
         st.sidebar.success("✅ Dữ liệu đã được lưu thành công vào MongoDB và Local!")
         st.sidebar.info("🔄 Vui lòng chạy `python main.py` để huấn luyện lại mô hình và cập nhật dự báo.")
+
+# ===========================================================================
+# GIAO DIỆN ĐÃ THIẾT KẾ LẠI (PUBLIC / HCDC LOGIN / HCDC PORTAL)
+# ===========================================================================
+_gis_api = {
+    "render_map": _render_main_interactive_map,
+    "location_btn": _location_btn_component,
+    "build_ext_layers": build_arcgis_extended_layers,
+    "build_choro": build_choropleth_region_values,
+    "weather_lookup": get_province_weather_lookup,
+    "get_station_rain": weather_multisource_service.get_station_rain_for_month,
+    "load_pop3": load_or_build_3year_population_density,
+    "load_hcmc_wx": load_hcmc_monthly_weather_csv,
+    "load_hist_wx": load_historical_weather_csv,
+    "load_hcmc_dist_gj": load_hcmc_districts_geojson,
+    "load_hcmc_ward_gj": load_hcmc_wards_geojson,
+    "load_vn_gj": load_vietnam_geojson_simplified,
+    "filter_gj": _filter_geojson_for_province_or_dist,
+    "load_pins": load_cached_pins,
+    "load_cluster_actions": load_cached_cluster_actions,
+    "load_hcmc_official_cases": load_hcmc_official_cases_dataset,
+    "normalize_dist": normalize_hcmc_district_name,
+    "province_coords": VN_PROVINCE_COORDS,
+    "vn_geojson_path": str(
+        getattr(paths, "BOUNDARY_FILE", paths.DATA_DIR / "population" / "vietnam_34_provinces_2025.geojson")
+    ),
+}
+
+if _active_view == "hcdc_login":
+    ui_hcdc_portal.render_hcdc_login_page(_kaf_sec["hcdc_main"])
+    st.stop()
+elif _active_view == "hcdc_portal":
+    ui_hcdc_portal.render_hcdc_portal(
+        _kaf_sec["hcdc_main"],
+        doctor_profile=_existing_doc,
+        hcdc_page=_hcdc_page,
+        clusters_df=clusters_df,
+        hist_df=df,
+        dist_pred_df=hcmc_dist_preds_df,
+        district_df=district_df,
+        ward_df=ward_df,
+        pred_df=predictions_df,
+        gis_api=_gis_api,
+    )
+    st.stop()
+else:
+    ui_redesign_components.render_home_hero_and_actions(
+        _kaf_sec["hero"],
+        _kaf_sec["actions"],
+        hist_df=df,
+        clusters_df=clusters_df,
+        pred_df=predictions_df,
+        experiment_summary=experiment_v2_summary,
+    )
+
+    ui_map_section.render_map_section(
+        _kaf_sec["surveillance"],
+        hist_df=df,
+        district_df=district_df,
+        ward_df=ward_df,
+        clusters_df=clusters_df,
+        hcmc_dist_preds_df=hcmc_dist_preds_df,
+        gis_api=_gis_api,
+        is_officer=is_hcdc_officer,
+        officer_name=active_hcdc_officer.get("full_name", "") if isinstance(active_hcdc_officer, dict) else "",
+    )
+
+    ui_forecast_section.render_forecast_and_comparison_section(
+        _kaf_sec["forecast"],
+        hist_df=df,
+        district_df=district_df,
+        pred_df=predictions_df,
+        dist_pred_df=hcmc_dist_preds_df,
+        weather_loader_fn=load_cached_weather_series,
+        experiment_summary=experiment_v2_summary,
+    )
+
+    ui_gemini_chat.render_mini_gemini_section(_kaf_sec["assistant"], is_officer=is_hcdc_officer)
+
+    ui_redesign_components.render_handbook_and_footer(
+        _kaf_sec["handbook"],
+        _kaf_sec["footer"],
+    )
+    st.stop()
 
 # ===========================================================================
 # 3 SECTIONS UI: GIÁM SÁT, AI DỰ BÁO & ĐÁNH GIÁ, TRỢ LÝ AI
@@ -3538,16 +3605,16 @@ with tab_ai:
     with st.container(key="bento_ai_forecast_card"):
         st.header("🧠 AI Đánh Giá & Dự Báo Dịch Tễ Học Sốt Xuất Huyết")
         st.markdown(
-            "Hệ thống ứng dụng mô hình **Google Gemini AI API** kết nối dữ liệu dịch tễ lịch sử (2024-2025) "
-            "và trạm quan trắc khí tượng (`data/weatherdata` trên MongoDB Atlas) nhằm cung cấp hai luồng phân tích thông minh: "
-            "**(1) Đánh giá & Dự báo theo Dữ liệu Thực tế Hiện có** và **(2) Mô phỏng Dự báo theo Dữ liệu Tự Thống kê / Kịch bản Giả định**, "
+            "Hệ thống ứng dụng mô hình **Google Gemini AI API** kết nối dữ liệu dịch tễ thực tế (`xgboost_dengue_experiment.ipynb`) "
+            "nhằm cung cấp hai luồng phân tích thông minh: "
+            "**(1) Đánh giá & Dự báo theo Dữ liệu Thực tế Hiện có** và **(2) Phân tích Dịch tễ (Chuyên gia Gemini)**, "
             "kết hợp tổng hợp đối sánh trực quan đa chiều."
         )
 
         # Sub-tabs within Tab AI
         sub_ai_1, sub_ai_2, sub_ai_3 = st.tabs([
             "📈 1. Dự Báo Theo Dữ Liệu Thực Tế Hiện Có",
-            "🧪 2. Dự Báo Theo Dữ Liệu Tự Thống Kê (Scenario)",
+            "🩺 2. Phân Tích Dịch Tễ (Chuyên gia Gemini)",
             "📊 3. Bảng & Biểu Đồ Tổng Hợp Đối Sánh"
         ])
 
@@ -3713,126 +3780,76 @@ with tab_ai:
                         st.success(f"**Hành động {i+1}:**\n\n{rec}")
 
         # -----------------------------------------------------------------------
-        # SUBTAB 2: DỰ BÁO THEO DỮ LIỆU TỰ THỐNG KÊ (SCENARIO SIMULATION)
+        # SUBTAB 2: PHÂN TÍCH DỊCH TỄ HỌC (CHUYÊN GIA GEMINI)
         # -----------------------------------------------------------------------
         with sub_ai_2:
-            st.subheader("🧪 Đánh Giá & Mô Phỏng Dự Báo Theo Dữ Liệu Tự Thống Kê")
+            st.subheader("🩺 Chuyên Gia Dịch Tễ Học AI — Phân Tích Hồ Sơ & Báo Cáo Thực Địa")
             st.markdown(
-                "Cho phép cán bộ dịch tễ học và chuyên gia y tế tự nhập các chỉ số thống kê hoặc thiết lập **kịch bản giả định** "
-                "(Lượng mưa, Nhiệt độ, Độ ẩm, Chỉ số bọ gậy BI, Nồng độ PM2.5 và Mức độ can thiệp). "
-                "Gemini AI sẽ phân tích tương tác đa biến và lượng giá số ca nhiễm dự kiến."
+                "Gửi trực tiếp số liệu giám sát ca mắc, ca nặng, ổ dịch, chỉ số véc-tơ hoặc báo cáo nhanh để "
+                "**Gemini đóng vai Chuyên gia Dịch tễ học** đánh giá nguy cơ và đề xuất kế hoạch ứng phó."
             )
 
-            with st.form("form_custom_scenario"):
-                col_sc1, col_sc2, col_sc3 = st.columns(3)
-                with col_sc1:
-                    sc_target_month = st.selectbox(
-                        "📅 Chọn Giai Đoạn Giả Định:",
-                        options=[
-                            "Tháng 04/2026 (Đầu mùa mưa)",
-                            "Tháng 05/2026 (Mùa mưa tăng mạnh)",
-                            "Tháng 06/2026 (Cao điểm mưa mùa hè)",
-                            "Tháng 07/2026 (Nguy cơ bùng phát dịch)",
-                            "Tháng 10/2026 (Đỉnh dịch giả định)"
-                        ],
-                        index=1
-                    )
-                    sc_baseline = st.number_input(
-                        "📊 Số ca mắc nền tháng trước (ca):",
-                        min_value=10,
-                        max_value=1000,
-                        value=150,
-                        step=10,
-                        help="Số ca mắc ghi nhận trong tháng liền kề làm mốc so sánh"
-                    )
-                    sc_intervention = st.selectbox(
-                        "🛡️ Mức độ can thiệp dập dịch:",
-                        options=[
-                            "Quyết liệt (Chiến dịch diệt lăng quăng toàn thành phố)",
-                            "Trung bình (Phun thuốc định kỳ & vệ sinh môi trường)",
-                            "Thấp (Chưa can thiệp diện rộng / Cộng đồng lơ là)"
-                        ],
-                        index=1
-                    )
+            with st.form("form_legacy_epi_expert"):
+                c_ep1, c_ep2 = st.columns(2)
+                with c_ep1:
+                    leg_loc = st.text_input("📍 Địa bàn / Phạm vi:", value="TP. Hồ Chí Minh")
+                    leg_cur = st.number_input("📈 Số ca kỳ này:", min_value=0, value=48, step=1)
+                    leg_sev = st.number_input("🚨 Số ca nặng / cảnh báo:", min_value=0, value=4, step=1)
+                    leg_vec = st.text_input("🦟 Chỉ số véc-tơ & týp virus:", placeholder="VD: BI = 35, DENV-2...")
+                with c_ep2:
+                    leg_per = st.text_input("🗓️ Kỳ báo cáo:", value="Tuần 48/2026")
+                    leg_prev = st.number_input("📉 Số ca kỳ trước:", min_value=0, value=22, step=1)
+                    leg_out = st.number_input("🎯 Số ổ dịch hoạt động:", min_value=0, value=3, step=1)
+                    leg_deaths = st.number_input("⚰️ Số ca tử vong:", min_value=0, value=0, step=1)
+                leg_notes = st.text_area("📝 Báo cáo / Thông tin dịch tễ bổ sung:", height=110)
+                btn_calc_epi = st.form_submit_button("🩺 Gửi Chuyên gia Gemini Phân tích Dịch tễ", type="primary", use_container_width=True)
 
-                with col_sc2:
-                    sc_rain = st.slider("🌧️ Lượng mưa dự kiến (mm):", min_value=0.0, max_value=600.0, value=350.0, step=10.0)
-                    sc_humidity = st.slider("💧 Độ ẩm không khí dự kiến (%):", min_value=40.0, max_value=100.0, value=85.0, step=1.0)
-                    sc_temp = st.slider("🌡️ Nhiệt độ trung bình (°C):", min_value=20.0, max_value=40.0, value=28.5, step=0.5)
-
-                with col_sc3:
-                    sc_bi = st.slider(
-                        "🦟 Chỉ số bọ gậy Breteau Index (BI):",
-                        min_value=0.0,
-                        max_value=80.0,
-                        value=35.0,
-                        step=1.0,
-                        help="Số dụng cụ chứa nước có bọ gậy trên 100 nhà kiểm tra (BI > 20 là ngưỡng dịch)"
-                    )
-                    sc_pm25 = st.slider("🌫️ Nồng độ Bụi mịn PM2.5 (µg/m³):", min_value=5.0, max_value=150.0, value=32.0, step=1.0)
-                    st.markdown("<br>", unsafe_allow_html=True)
-                    btn_calc_custom = st.form_submit_button("🚀 Gửi Request AI Đánh Giá & Dự Báo Kịch Bản", type="primary", use_container_width=True)
-
-            if btn_calc_custom:
-                scenario_payload = {
-                    "target_month": sc_target_month,
-                    "baseline_cases": sc_baseline,
-                    "custom_rainfall": sc_rain,
-                    "custom_humidity": sc_humidity,
-                    "custom_temp": sc_temp,
-                    "custom_pm25": sc_pm25,
-                    "mosquito_bi": sc_bi,
-                    "intervention_effort": sc_intervention
+            if btn_calc_epi:
+                epi_payload = {
+                    "location": leg_loc,
+                    "period": leg_per,
+                    "current_cases": int(leg_cur),
+                    "previous_cases": int(leg_prev),
+                    "severe_cases": int(leg_sev),
+                    "deaths": int(leg_deaths),
+                    "active_outbreaks": int(leg_out),
+                    "vector_serotype_info": leg_vec,
+                    "report_notes": leg_notes,
+                    "include_notebook_context": True,
+                    "use_search_engine": True,
                 }
-                with st.spinner("🤖 Đang gửi kịch bản tự thống kê tới Google Gemini AI để lượng giá tác động..."):
-                    st.session_state.ai_custom_eval = ai_prediction_service.predict_from_custom_statistics(scenario_payload)
+                with st.spinner("🩺 Chuyên gia Dịch tễ Gemini đang phân tích hồ sơ..."):
+                    st.session_state.ai_custom_eval = ai_prediction_service.analyze_epidemiological_report(
+                        epi_payload,
+                        experiment_summary=experiment_v2_summary,
+                    )
 
-            # Hiển thị kết quả kịch bản tự thống kê
             custom_res = st.session_state.ai_custom_eval
             if custom_res:
                 st.markdown("---")
-                st.markdown(f"### 🎯 Kết Quả Đánh Giá AI Cho: **{custom_res.get('scenario_name', 'Kịch bản')}**")
-
-                # 3 Thẻ Metric
-                p_cases = float(custom_res.get('predicted_cases', 0))
-                delta_c = float(custom_res.get('delta_cases_from_baseline', 0))
-                delta_p = float(custom_res.get('delta_pct_from_baseline', 0))
-                r_level = custom_res.get('risk_level', 'Nguy cơ Cao')
+                st.markdown(f"### 📋 {custom_res.get('analysis_title', 'Kết quả Phân tích Chuyên gia Dịch tễ')}")
+                ind = custom_res.get("computed_indicators") or {}
+                c_cases = int(ind.get("current_cases", 0))
+                sev_rate = ind.get("severe_rate_pct")
+                growth = ind.get("growth_rate_pct")
 
                 km1, km2, km3 = st.columns(3)
-                km1.metric(
-                    "Số ca dự báo Kịch bản",
-                    f"{p_cases:.0f} ca",
-                    delta=f"Khoảng: {custom_res.get('lower_bound', 0)}-{custom_res.get('upper_bound', 0)} ca",
-                    delta_color="off"
-                )
-                km2.metric(
-                    "Biến động so với ca nền",
-                    f"{delta_c:+.0f} ca",
-                    delta=f"{delta_p:+.1f}% so với ca nền",
-                    delta_color="inverse" if delta_c > 0 else "normal"
-                )
-                km3.metric(
-                    "Đánh giá Nguy cơ Dịch",
-                    r_level,
-                    delta="Theo AI Gemini",
-                    delta_color="off"
-                )
+                km1.metric("Số ca kỳ báo cáo", f"{c_cases:,} ca", delta=(f"{growth:+.1f}% vs kỳ trước" if growth is not None else "—"), delta_color="off")
+                km2.metric("Ca nặng / cảnh báo", f"{int(ind.get('severe_cases', 0)):,} ca", delta=(f"Tỷ lệ: {sev_rate:.2f}%" if sev_rate is not None else "—"), delta_color="off")
+                km3.metric("Đánh giá Nguy cơ", str(custom_res.get("risk_level", "Cần theo dõi")), delta=str(custom_res.get("urgency_level", "")), delta_color="off")
 
-                # Đánh giá chi tiết
+                st.info(custom_res.get("expert_summary", ""))
                 c_ev1, c_ev2 = st.columns(2)
                 with c_ev1:
-                    st.markdown("#### 🔬 Phân Tích Dịch Tễ Học Đa Biến")
-                    st.info(custom_res.get("epidemiological_assessment", ""))
-                    st.markdown("#### 🌧️ Tác Động Cộng Hưởng Khí Hậu & Vector (Muỗi)")
-                    st.warning(custom_res.get("climate_vector_synergy", ""))
-
+                    st.markdown("#### 🔬 Động lực lây truyền & Đối chiếu")
+                    st.write(custom_res.get("transmission_analysis", ""))
+                    st.write(custom_res.get("benchmark_comparison", ""))
                 with c_ev2:
-                    st.markdown("#### 🛡️ Đánh Giá Hiệu Lực Can Thiệp Dập Dịch")
-                    st.success(custom_res.get("intervention_effectiveness", ""))
-                    st.markdown("#### 📋 Hành Động Cụ Thể Cần Triển Khai:")
-                    for act in custom_res.get("recommended_actions", []):
-                        st.markdown(f"- 📌 {act}")
+                    st.markdown("#### 🚨 Tín hiệu đỏ & Hành động 24–48h")
+                    for rf in custom_res.get("red_flags", []):
+                        st.markdown(f"- 🔺 {rf}")
+                    for act in (custom_res.get("action_plan") or {}).get("immediate_24_48h", []):
+                        st.markdown(f"- ⚡ {act}")
 
         # -----------------------------------------------------------------------
         # SUBTAB 3: BẢNG & BIỂU ĐỒ TỔNG HỢP ĐỐI SÁNH
@@ -3841,7 +3858,7 @@ with tab_ai:
             st.subheader("📊 Bảng & Biểu Đồ Tổng Hợp Đối Sánh Đa Chiều")
             st.markdown(
                 "So sánh đối chiếu trực tiếp giữa **Dữ liệu Thực tế Lịch sử**, **Mô hình XGBoost**, "
-                "**Dự báo AI theo Dữ liệu Thực tế Hiện có**, và **Dự báo AI theo Dữ liệu Tự Thống kê**."
+                "**Dự báo AI theo Dữ liệu Thực tế Hiện có**, và **Phân tích Chuyên gia Dịch tễ**."
             )
 
             # Build comparison summary table
@@ -3875,32 +3892,32 @@ with tab_ai:
                 "Loại dữ liệu": "AI Gemini API (Real Data)",
                 "Số ca dự báo / Thực tế": f"{ai_p1:.0f} ca",
                 "Mức độ Nguy cơ": ai_r1,
-                "Phương pháp": "LLM Dịch tễ học + Khí tượng Trạm quan trắc",
+                "Phương pháp": "LLM Dịch tễ học + Notebook 4 Trụ cột",
                 "Đặc điểm": "Kết hợp tương quan khí hậu & quán tính dịch tễ"
             })
 
-            # 4. AI Gemini (Dữ liệu Tự Thống kê)
+            # 4. AI Gemini (Phân tích Chuyên gia Dịch tễ)
             custom_res = st.session_state.ai_custom_eval
             if custom_res:
-                sc_name = custom_res.get('scenario_name', 'Kịch bản Tự thống kê')
-                sc_cases = custom_res.get('predicted_cases', 0)
+                sc_name = custom_res.get('analysis_title', 'Phân tích Chuyên gia Dịch tễ')
+                sc_cases = float((custom_res.get('computed_indicators') or {}).get('current_cases', 0))
                 sc_risk = custom_res.get('risk_level', 'Nguy cơ Cao')
                 synthesis_rows.append({
-                    "Phương án / Nguồn dữ liệu": f"4. AI Gemini ({sc_name})",
-                    "Loại dữ liệu": "AI Gemini API (Custom Stats)",
+                    "Phương án / Nguồn dữ liệu": f"4. Chuyên gia Gemini ({sc_name})",
+                    "Loại dữ liệu": "AI Gemini API (Expert Analysis)",
                     "Số ca dự báo / Thực tế": f"{sc_cases:.0f} ca",
                     "Mức độ Nguy cơ": sc_risk,
-                    "Phương pháp": "Mô phỏng Đa biến & Lượng giá Can thiệp",
-                    "Đặc điểm": "Phản ánh giả định thời tiết & chỉ số bọ gậy BI"
+                    "Phương pháp": "Thẩm định Dịch tễ học & Phân tầng Ứng phó",
+                    "Đặc điểm": "Phân tích hồ sơ ca mắc, ca nặng, ổ dịch & véc-tơ"
                 })
             else:
                 synthesis_rows.append({
-                    "Phương án / Nguồn dữ liệu": "4. AI Gemini (Kịch bản Tự Thống Kê)",
-                    "Loại dữ liệu": "AI Gemini API (Custom Stats)",
-                    "Số ca dự báo / Thực tế": "Chưa thiết lập",
+                    "Phương án / Nguồn dữ liệu": "4. Chuyên gia Dịch tễ (Gemini)",
+                    "Loại dữ liệu": "AI Gemini API (Expert Analysis)",
+                    "Số ca dự báo / Thực tế": "Chưa gửi hồ sơ",
                     "Mức độ Nguy cơ": "—",
-                    "Phương pháp": "Mô phỏng Đa biến",
-                    "Đặc điểm": "Vui lòng chạy kịch bản tại Tab 2"
+                    "Phương pháp": "Thẩm định Dịch tễ học",
+                    "Đặc điểm": "Vui lòng gửi hồ sơ tại Tab 2"
                 })
 
             st.dataframe(pd.DataFrame(synthesis_rows), use_container_width=True)
@@ -3954,20 +3971,21 @@ with tab_ai:
                 marker=dict(size=10, color='#e76f51', symbol='diamond')
             ))
 
-            # Trace 4: Custom Scenario point if present
+            # Trace 4: Expert dossier point if present
             if custom_res:
+                c_pt = float((custom_res.get('computed_indicators') or {}).get('current_cases', 0))
                 fig_synth.add_trace(go.Scatter(
                     x=["Tháng 01/2026"],
-                    y=[float(custom_res.get('predicted_cases', 0))],
+                    y=[c_pt],
                     mode='markers+text',
-                    name=f"Kịch bản Tự Thống Kê ({custom_res.get('scenario_name', '')[:15]})",
-                    text=[f"<b>Kịch bản: {custom_res.get('predicted_cases', 0):.0f} ca</b>"],
+                    name=f"Hồ sơ Dịch tễ ({custom_res.get('location', '')[:15]})",
+                    text=[f"<b>Hồ sơ: {c_pt:.0f} ca</b>"],
                     textposition='bottom center',
                     marker=dict(size=14, color='#9d4edd', symbol='star')
                 ))
 
             fig_synth.update_layout(
-                title="<b>Biểu Đồ Đối Sánh Ca Bệnh: Thực Tế vs XGBoost vs AI Gemini (Thực Tế & Kịch Bản Tự Thống Kê)</b>",
+                title="<b>Biểu Đồ Đối Sánh Ca Bệnh: Thực Tế vs XGBoost vs AI Gemini</b>",
                 xaxis=dict(title="Thời gian"),
                 yaxis=dict(title="Số ca mắc SXH (ca)"),
                 legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
@@ -3978,8 +3996,8 @@ with tab_ai:
 
             st.info(
                 "📌 **Kết luận Đối Sánh Dịch Tễ Học:**\n\n"
-                "- Mô hình **XGBoost** và **Gemini AI (Dữ liệu thực tế)** cùng thống nhất xu hướng giảm dần ca bệnh trong Quý 1/2026 do tác động của mùa khô TP.HCM.\n"
-                "- **Điểm vượt trội của Gemini AI:** Có khả năng giải thích cơ chế sinh học, chỉ số bọ gậy BI, tính toán độ trễ lượng mưa và đánh giá định lượng các can thiệp dập dịch trong kịch bản tự thống kê."
+                "- Mô hình **XGBoost** và **Gemini AI (Dữ liệu thực tế)** cùng đối chiếu xu hướng dịch theo chuỗi thời gian thực tế TP.HCM.\n"
+                "- **Điểm vượt trội của Chuyên gia Gemini AI:** Có khả năng thẩm định hồ sơ thực địa (tỷ lệ ca nặng, CFR, ổ dịch, chỉ số BI) và lập kế hoạch ứng phó phân tầng."
             )
 
 

@@ -40,6 +40,7 @@ PIN_STATUS_OPTIONS: Dict[str, str] = {
     "verified": "✅ Đã xác minh ổ dịch",
     "spraying": "🚒 Đang điều phối phun thuốc",
     "resolved": "🛡️ Đã xử lý / An toàn",
+    "spam": "🚫 Nghi spam / Trùng lặp",
 }
 
 DISPATCH_TEAMS: List[str] = [
@@ -62,6 +63,14 @@ def _normalize_pin_record(pin: Dict[str, Any]) -> Dict[str, Any]:
     item.setdefault("assigned_team", "")
     item.setdefault("action_note", "")
     item.setdefault("updated_at", item.get("created_at", ""))
+    item["upvotes"] = int(item.get("upvotes") or 0)
+    item["downvotes"] = int(item.get("downvotes") or 0)
+    if not isinstance(item.get("replies"), list):
+        item["replies"] = []
+    if not isinstance(item.get("history"), list):
+        item["history"] = []
+    item["hidden"] = bool(item.get("hidden", False))
+    item.setdefault("image_b64", "")
     return item
 
 
@@ -144,6 +153,18 @@ def add_pin(
         "action_note": "",
         "created_at": now_str,
         "updated_at": now_str,
+        "upvotes": 0,
+        "downvotes": 0,
+        "replies": [],
+        "history": [
+            {
+                "at": now_str,
+                "actor": (author or "Người dân").strip() or "Người dân",
+                "action": "Tạo phản ánh mới trên bản đồ",
+            }
+        ],
+        "hidden": False,
+        "image_b64": "",
     }
 
     pins = _read_local_pins()
@@ -318,3 +339,350 @@ def update_cluster_action(
             logger.warning("Không cập nhật được cluster_action lên MongoDB: %s", exc)
 
     return record
+
+
+# ==============================================================================
+# X-Style Community Reactions, Threaded Replies, Bulk Moderation & Audit Logs
+# ==============================================================================
+import datetime as _dt
+import json as _json
+import uuid as _uuid
+from typing import Any as _Any, Dict as _Dict, List as _List, Optional as _Optional
+
+try:
+    from . import paths as _paths
+except ImportError:
+    import paths as _paths
+
+AUDIT_LOGS_FILE = _paths.PROCESSED_DIR / "hcdc_audit_logs.json"
+
+
+def _get_mongo_db():
+    """Return active MongoDB database handle if connected, else None."""
+    try:
+        _mds = globals().get("mongo_data_service")
+        if _mds is None:
+            try:
+                from .mongo_data_service import mongo_data_service as _mds
+            except ImportError:
+                from mongo_data_service import mongo_data_service as _mds
+        if getattr(_mds, "is_connected", False) and _mds.db is not None:
+            return _mds.db
+    except Exception:
+        pass
+    return None
+
+
+def _persist_all_pins(pins: _List[_Dict[str, _Any]], removed_ids: _Optional[_List[str]] = None) -> None:
+    """Persist full normalized pin list to local JSON and sync to MongoDB."""
+    normalized = [_normalize_pin_record(p) for p in pins]
+    try:
+        LOCAL_PINS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        LOCAL_PINS_FILE.write_text(
+            _json.dumps(normalized, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+    except Exception:
+        pass
+
+    db = _get_mongo_db()
+    if db is not None:
+        try:
+            coll = db["map_pins"]
+            for doc in normalized:
+                pid = str(doc.get("id", "")).strip()
+                if pid:
+                    coll.replace_one({"id": pid}, dict(doc), upsert=True)
+            if removed_ids:
+                coll.delete_many({"id": {"$in": list(removed_ids)}})
+        except Exception:
+            pass
+
+
+def attach_pin_image(pin_id: str, image_b64: str) -> bool:
+    """Attach a base64 thumbnail/photo to an existing map pin."""
+    if not pin_id or not image_b64:
+        return False
+    pins = load_pins()
+    updated = False
+    for p in pins:
+        if p.get("id") == pin_id:
+            p["image_b64"] = image_b64
+            updated = True
+            break
+    if updated:
+        _persist_all_pins(pins)
+    return updated
+
+
+def vote_pin(pin_id: str, delta_up: int = 0, delta_down: int = 0) -> bool:
+    """Increment/decrement community helpfulness votes for a pin (X-style)."""
+    if not pin_id:
+        return False
+    pins = load_pins()
+    updated = False
+    for p in pins:
+        if p.get("id") == pin_id:
+            p["upvotes"] = max(0, int(p.get("upvotes") or 0) + int(delta_up))
+            p["downvotes"] = max(0, int(p.get("downvotes") or 0) + int(delta_down))
+            updated = True
+            break
+    if updated:
+        _persist_all_pins(pins)
+    return updated
+
+
+def add_pin_reply(
+    pin_id: str,
+    author: str,
+    content: str,
+    is_hcdc: bool = False,
+) -> _Optional[_Dict[str, _Any]]:
+    """Add a community or verified HCDC comment reply under a pin post."""
+    clean_text = (content or "").strip()
+    if not pin_id or not clean_text:
+        return None
+    now_str = _dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+    reply: _Dict[str, _Any] = {
+        "id": str(_uuid.uuid4())[:8],
+        "author": (author or ("Cán bộ HCDC" if is_hcdc else "Người dân")).strip(),
+        "content": clean_text,
+        "is_hcdc": bool(is_hcdc),
+        "upvotes": 0,
+        "created_at": now_str,
+    }
+    pins = load_pins()
+    found = False
+    for p in pins:
+        if p.get("id") == pin_id:
+            replies = list(p.get("replies") or [])
+            replies.append(reply)
+            p["replies"] = replies
+            found = True
+            break
+    if found:
+        _persist_all_pins(pins)
+        return reply
+    return None
+
+
+def vote_pin_reply(pin_id: str, reply_id: str, delta: int = 1) -> bool:
+    """Upvote a specific reply inside a pin's comment thread."""
+    if not pin_id or not reply_id:
+        return False
+    pins = load_pins()
+    updated = False
+    for p in pins:
+        if p.get("id") == pin_id:
+            for rep in p.get("replies") or []:
+                if rep.get("id") == reply_id:
+                    rep["upvotes"] = max(0, int(rep.get("upvotes") or 0) + int(delta))
+                    updated = True
+                    break
+            break
+    if updated:
+        _persist_all_pins(pins)
+    return updated
+
+
+def append_pin_history(pin_id: str, actor: str, action: str) -> bool:
+    """Append a processing log item to a specific pin's history array."""
+    if not pin_id or not action:
+        return False
+    pins = load_pins()
+    updated = False
+    now_str = _dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+    for p in pins:
+        if p.get("id") == pin_id:
+            hist = list(p.get("history") or [])
+            hist.append(
+                {
+                    "at": now_str,
+                    "actor": (actor or "Hệ thống").strip(),
+                    "action": action.strip(),
+                }
+            )
+            p["history"] = hist[-30:]
+            updated = True
+            break
+    if updated:
+        _persist_all_pins(pins)
+    return updated
+
+
+def load_audit_logs(limit: int = 50) -> _List[_Dict[str, _Any]]:
+    """Load recent HCDC administrative audit log entries."""
+    records: _List[_Dict[str, _Any]] = []
+    from_file = False
+    db = _get_mongo_db()
+    if db is not None:
+        try:
+            records = list(
+                db["hcdc_audit_logs"]
+                .find({}, {"_id": 0})
+                .sort("created_at", -1)
+                .limit(int(limit))
+            )
+        except Exception:
+            records = []
+
+    if not records and AUDIT_LOGS_FILE.exists():
+        try:
+            loaded = _json.loads(AUDIT_LOGS_FILE.read_text(encoding="utf-8"))
+            if isinstance(loaded, list):
+                records = loaded
+                from_file = True
+        except Exception:
+            records = []
+
+    if from_file:
+        return list(reversed(records[-int(limit):]))
+    return records[: int(limit)]
+
+
+def log_audit_event(actor: str, action: str, target: str) -> _Dict[str, _Any]:
+    """Record an officer/system action into audit log (MongoDB + local JSON)."""
+    now_str = _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    entry: _Dict[str, _Any] = {
+        "id": str(_uuid.uuid4())[:8],
+        "created_at": now_str,
+        "actor": (actor or "Cán bộ HCDC").strip(),
+        "action": (action or "").strip(),
+        "target": (target or "").strip(),
+    }
+
+    existing: _List[_Dict[str, _Any]] = []
+    if AUDIT_LOGS_FILE.exists():
+        try:
+            loaded = _json.loads(AUDIT_LOGS_FILE.read_text(encoding="utf-8"))
+            if isinstance(loaded, list):
+                existing = loaded
+        except Exception:
+            existing = []
+    existing.append(entry)
+    existing = existing[-200:]
+    try:
+        AUDIT_LOGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        AUDIT_LOGS_FILE.write_text(
+            _json.dumps(existing, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+    except Exception:
+        pass
+
+    db = _get_mongo_db()
+    if db is not None:
+        try:
+            db["hcdc_audit_logs"].insert_one(dict(entry))
+        except Exception:
+            pass
+    return entry
+
+
+_orig_update_pin_status = update_pin_status
+
+
+def update_pin_status(*args: _Any, **kwargs: _Any) -> _Any:
+    """Wrap update_pin_status to append pin history & HCDC audit logs."""
+    result = _orig_update_pin_status(*args, **kwargs)
+    try:
+        pin_id = kwargs.get("pin_id") or (args[0] if len(args) > 0 else "")
+        status = kwargs.get("status") or (args[1] if len(args) > 1 else "")
+        verified_by = kwargs.get("verified_by") or (args[2] if len(args) > 2 else "") or "Cán bộ HCDC"
+        assigned_team = kwargs.get("assigned_team") or (args[3] if len(args) > 3 else "")
+        action_note = kwargs.get("action_note") or (args[4] if len(args) > 4 else "")
+        if result and pin_id:
+            status_txt = PIN_STATUS_OPTIONS.get(status, status)
+            detail_parts = [f"Cập nhật: {status_txt}"]
+            if assigned_team:
+                detail_parts.append(f"Đội: {assigned_team}")
+            if action_note:
+                detail_parts.append(f"Ghi chú: {action_note}")
+            summary = " · ".join(detail_parts)
+            append_pin_history(str(pin_id), actor=str(verified_by), action=summary)
+            log_audit_event(actor=str(verified_by), action=summary, target=f"Phản ánh #{pin_id}")
+    except Exception:
+        pass
+    return result
+
+
+def bulk_update_pins(
+    pin_ids: _List[str],
+    status: _Optional[str] = None,
+    assigned_team: _Optional[str] = None,
+    hidden: _Optional[bool] = None,
+    delete: bool = False,
+    updated_by: str = "Cán bộ HCDC",
+) -> int:
+    """Bulk verify, dispatch, hide, mark spam, or delete selected map pins."""
+    id_set = {str(pid).strip() for pid in (pin_ids or []) if str(pid).strip()}
+    if not id_set:
+        return 0
+
+    pins = load_pins()
+    now_str = _dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+    kept: _List[_Dict[str, _Any]] = []
+    removed_ids: _List[str] = []
+    changed = 0
+
+    for p in pins:
+        pid = str(p.get("id", ""))
+        if pid not in id_set:
+            kept.append(p)
+            continue
+
+        changed += 1
+        if delete:
+            removed_ids.append(pid)
+            continue
+
+        changes_desc: _List[str] = []
+        if status and status in PIN_STATUS_OPTIONS:
+            p["status"] = status
+            p["status_label"] = PIN_STATUS_OPTIONS[status]
+            p["verified_by"] = updated_by
+            changes_desc.append(f"Trạng thái -> {PIN_STATUS_OPTIONS[status]}")
+        if assigned_team is not None:
+            p["assigned_team"] = assigned_team
+            if assigned_team:
+                changes_desc.append(f"Giao đội -> {assigned_team}")
+        if hidden is not None:
+            p["hidden"] = bool(hidden)
+            changes_desc.append("Ẩn khỏi bản đồ" if hidden else "Hiển thị lại")
+
+        p["updated_at"] = now_str
+        hist = list(p.get("history") or [])
+        hist.append(
+            {
+                "at": now_str,
+                "actor": updated_by,
+                "action": " · ".join(changes_desc) or "Cập nhật hàng loạt",
+            }
+        )
+        p["history"] = hist[-30:]
+        kept.append(p)
+
+    if changed > 0:
+        _persist_all_pins(kept, removed_ids=removed_ids if delete else None)
+        action_label = (
+            f"Xóa hàng loạt ({len(removed_ids)} ghim)"
+            if delete
+            else f"Cập nhật hàng loạt {changed} ghim"
+            + (f" [{PIN_STATUS_OPTIONS.get(status, status)}]" if status else "")
+        )
+        log_audit_event(actor=updated_by, action=action_label, target=", ".join(sorted(id_set)[:6]))
+
+    return changed
+
+
+def get_pin_storage_status() -> _Dict[str, _Any]:
+    """Return quick storage diagnostic info for HCDC Data & Settings panel."""
+    db = _get_mongo_db()
+    pins = load_pins()
+    return {
+        "mongodb_connected": db is not None,
+        "total_pins": len(pins),
+        "visible_pins": sum(1 for p in pins if not p.get("hidden")),
+        "local_pins_file": str(LOCAL_PINS_FILE),
+        "audit_logs_file": str(AUDIT_LOGS_FILE),
+    }

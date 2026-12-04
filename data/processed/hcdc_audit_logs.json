@@ -1,0 +1,156 @@
+[
+  {
+    "id": "6b11c9fb",
+    "created_at": "2026-11-25 12:18:05",
+    "actor": "BS. CKI Nguyễn Văn A",
+    "action": "Cập nhật: 🚒 Đang điều phối phun thuốc · Đội: Đội cơ động chống dịch HCDC · Ghi chú: Đã điều xe phun ULV bán kính 200m",
+    "target": "Phản ánh #6def588c"
+  },
+  {
+    "id": "644d6e1e",
+    "created_at": "2026-11-25 12:22:55",
+    "actor": "BS. CKI Nguyễn Văn A",
+    "action": "Cập nhật: 🚒 Đang điều phối phun thuốc · Đội: Đội cơ động chống dịch HCDC · Ghi chú: Đã điều xe phun ULV bán kính 200m",
+    "target": "Phản ánh #00717704"
+  },
+  {
+    "id": "22dc5fba",
+    "created_at": "2026-11-25 12:26:37",
+    "actor": "BS. CKI Nguyễn Văn A",
+    "action": "Cập nhật: 🚒 Đang điều phối phun thuốc · Đội: Đội cơ động chống dịch HCDC · Ghi chú: Đã điều xe phun ULV bán kính 200m",
+    "target": "Phản ánh #e77c5d27"
+  },
+  {
+    "id": "f4854d4d",
+    "created_at": "2026-11-25 12:47:21",
+    "actor": "BS. CKI Nguyễn Văn A",
+    "action": "Đăng nhập cổng cán bộ HCDC",
+    "target": "bs_nguyenvana"
+  },
+  {
+    "id": "b1513983",
+    "created_at": "2026-11-25 12:51:12",
+    "actor": "BS. CKI Nguyễn Văn A",
+    "action": "Cập nhật ngưỡng đỏ = 30 ca",
+    "target": "Cài đặt cảnh báo"
+  },
+  {
+    "id": "b090bfb0",
+    "created_at": "2026-11-25 14:15:19",
+    "actor": "BS. CKI Nguyễn Văn A",
+    "action": "Cập nhật: 🚒 Đang điều phối phun thuốc · Đội: Đội cơ động chống dịch HCDC · Ghi chú: Đã điều xe phun ULV bán kính 200m",
+    "target": "Phản ánh #159da0c3"
+  },
+  {
+    "id": "9cdde1f6",
+    "created_at": "2026-11-25 14:16:27",
+    "actor": "BS. CKI Nguyễn Văn A",
+    "action": "Cập nhật: 🚒 Đang điều phối phun thuốc · Đội: Đội cơ động chống dịch HCDC · Ghi chú: Đã điều xe phun ULV bán kính 200m",
+    "target": "Phản ánh #ebc2a04e"
+  },
+  {
+    "id": "82c62467",
+    "created_at": "2026-11-26 22:49:58",
+    "actor": "BS. CKI Nguyễn Văn A",
+    "action": "Cập nhật: 🚒 Đang điều phối phun thuốc · Đội: Đội cơ động chống dịch HCDC · Ghi chú: Đã điều xe phun ULV bán kính 200m",
+    "target": "Phản ánh #8939f830"
+  },
+  {
+    "id": "4aef1763",
+    "created_at": "2026-11-27 14:10:45",
+    "actor": "BS. CKI Nguyễn Văn A",
+    "action": "Cập nhật: 🚒 Đang điều phối phun thuốc · Đội: Đội cơ động chống dịch HCDC · Ghi chú: Đã điều xe phun ULV bán kính 200m",
+    "target": "Phản ánh #491a5481"
+  },
+  {
+    "id": "d8a01fb2",
+    "created_at": "2026-11-27 15:07:36",
+    "actor": "BS. CKI Nguyễn Văn A",
+    "action": "Đăng nhập cổng cán bộ HCDC",
+    "target": "bs_nguyenvana"
+  },
+  {
+    "id": "c27548c3",
+    "created_at": "2026-11-27 15:08:51",
+    "actor": "BS. CKI Nguyễn Văn A",
+    "action": "Xuất bản đồ ArcGIS HTML (Quận / Huyện TP.HCM · T12/2025)",
+    "target": "hcdc_ban_do_arcgis_tphcm.html"
+  },
+  {
+    "id": "57f9e177",
+    "created_at": "2026-11-27 15:09:28",
+    "actor": "BS. CKI Nguyễn Văn A",
+    "action": "Xuất GeoJSON đa lớp (236 features)",
+    "target": "hcdc_ban_do_sxh.geojson"
+  },
+  {
+    "id": "8140ea3c",
+    "created_at": "2026-11-27 15:09:54",
+    "actor": "BS. CKI Nguyễn Văn A",
+    "action": "Xuất gói ArcGIS ZIP (Quận / Huyện TP.HCM)",
+    "target": "hcdc_goi_ban_do_arcgis.zip"
+  },
+  {
+    "id": "9fe6682c",
+    "created_at": "2026-11-27 19:02:38",
+    "actor": "BS. CKI Nguyễn Văn A",
+    "action": "Cập nhật: 🚒 Đang điều phối phun thuốc · Đội: Đội cơ động chống dịch HCDC · Ghi chú: Đã điều xe phun ULV bán kính 200m",
+    "target": "Phản ánh #c2e77f5a"
+  },
+  {
+    "id": "466bee94",
+    "created_at": "2026-12-01 13:25:00",
+    "actor": "BS. CKI Nguyễn Văn A",
+    "action": "Cập nhật: 🚒 Đang điều phối phun thuốc · Đội: Đội cơ động chống dịch HCDC · Ghi chú: Đã điều xe phun ULV bán kính 200m",
+    "target": "Phản ánh #33432206"
+  },
+  {
+    "id": "326c89ab",
+    "created_at": "2026-12-01 16:42:28",
+    "actor": "BS. CKI Nguyễn Văn A",
+    "action": "Cập nhật: 🚒 Đang điều phối phun thuốc · Đội: Đội cơ động chống dịch HCDC · Ghi chú: Đã điều xe phun ULV bán kính 200m",
+    "target": "Phản ánh #99896f57"
+  },
+  {
+    "id": "2d8fd5f7",
+    "created_at": "2026-12-02 14:16:48",
+    "actor": "BS. CKI Nguyễn Văn A",
+    "action": "Đăng nhập cổng cán bộ HCDC",
+    "target": "bs_nguyenvana"
+  },
+  {
+    "id": "187cc8db",
+    "created_at": "2026-12-02 14:17:28",
+    "actor": "BS. CKI Nguyễn Văn A",
+    "action": "Cập nhật hàng loạt 1 ghim [🚒 Đang điều phối phun thuốc]",
+    "target": "1ccd5c53"
+  },
+  {
+    "id": "c1f7549c",
+    "created_at": "2026-12-02 14:17:28",
+    "actor": "BS. CKI Nguyễn Văn A",
+    "action": "Cập nhật hàng loạt 1 ghim",
+    "target": "1ccd5c53"
+  },
+  {
+    "id": "73248e91",
+    "created_at": "2026-12-02 14:17:31",
+    "actor": "BS. CKI Nguyễn Văn A",
+    "action": "Xóa hàng loạt (1 ghim)",
+    "target": "1ccd5c53"
+  },
+  {
+    "id": "8a2aad52",
+    "created_at": "2026-12-02 14:18:08",
+    "actor": "BS. CKI Nguyễn Văn A",
+    "action": "Cập nhật: ⏳ Chờ xác minh · Đội: Đội cơ động chống dịch HCDC",
+    "target": "Phản ánh #a05d59f8"
+  },
+  {
+    "id": "c719f029",
+    "created_at": "2026-12-02 14:18:33",
+    "actor": "BS. CKI Nguyễn Văn A",
+    "action": "Cập nhật: ✅ Đã xác minh ổ dịch · Đội: Trạm Y tế Phường/Xã",
+    "target": "Phản ánh #a05d59f8"
+  }
+]

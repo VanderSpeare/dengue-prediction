@@ -204,20 +204,48 @@ def prepare_features(historical_data, province_categories=None):
 
 
 
-def train_model(historical_data, model_path=None, test_months=3):
+def train_model(
+    historical_data,
+    model_path=None,
+    test_months=3,
+    exclude_partial_months=None,
+    use_log_target=True,
+):
     """
     Trains an XGBoost regressor to predict monthly dengue cases per province.
     Automatically uses weather features (rain_lag_1, temp_lag_1, humidity_lag_1)
     if they are present and non-zero in historical_data.
 
     test_months: number of most-recent months held out as a time-based test set.
+    exclude_partial_months: optional list of partial month dicts/tuples to exclude from training y.
+    use_log_target: if True, train on log1p(cases) so seasonal effects scale multiplicatively.
     """
     if model_path is None:
         model_path = paths.MODEL_FILE
 
     logger.info("Preparing features for model training...")
     province_categories = sorted(historical_data['province'].unique())
-    data = prepare_features(historical_data, province_categories=province_categories)
+
+    train_source = historical_data.copy()
+    excluded_partial = []
+    if exclude_partial_months:
+        partial_keys = set()
+        for item in exclude_partial_months:
+            if isinstance(item, dict) and {'province', 'year', 'month'}.issubset(item.keys()):
+                partial_keys.add((str(item['province']).strip(), int(item['year']), int(item['month'])))
+            elif isinstance(item, (tuple, list)) and len(item) >= 3:
+                partial_keys.add((str(item[0]).strip(), int(item[1]), int(item[2])))
+        if partial_keys and {'province', 'year', 'month'}.issubset(train_source.columns):
+            mask_partial = train_source.apply(
+                lambda r: (str(r['province']).strip(), int(r['year']), int(r['month'])) in partial_keys,
+                axis=1,
+            )
+            if mask_partial.any() and int((~mask_partial).sum()) >= 10:
+                excluded_partial = [f"{p} {int(m):02d}/{int(y)}" for p, y, m in sorted(partial_keys)]
+                logger.info(f"Excluding {int(mask_partial.sum())} partial month row(s) from training: {excluded_partial}")
+                train_source = train_source[~mask_partial].copy()
+
+    data = prepare_features(train_source, province_categories=province_categories)
 
     if len(data) < 10:
         logger.warning("Not enough data to train a meaningful model yet. Need at least 10 records.")
@@ -240,10 +268,12 @@ def train_model(historical_data, model_path=None, test_months=3):
         train_data = data[data['date'] < cutoff_date]
         test_data = data[data['date'] >= cutoff_date]
 
+    target_transform = 'log1p' if use_log_target else 'identity'
     X_train, y_train = train_data[active_features], train_data['cases']
     X_test, y_test = test_data[active_features], test_data['cases']
+    y_train_fit = np.log1p(np.clip(y_train, a_min=0, a_max=None)) if use_log_target else y_train
 
-    logger.info(f"Training XGBoost Booster on {len(X_train)} rows, testing on {len(X_test)} rows...")
+    logger.info(f"Training XGBoost Booster on {len(X_train)} rows, testing on {len(X_test)} rows (target={target_transform})...")
     params = {
         'objective': 'reg:squarederror',
         'learning_rate': 0.05,
@@ -252,15 +282,24 @@ def train_model(historical_data, model_path=None, test_months=3):
         'colsample_bytree': 0.8,
         'seed': 42
     }
-    
-    dtrain = xgb.DMatrix(X_train, label=y_train, enable_categorical=True)
+
+    dtrain = xgb.DMatrix(X_train, label=y_train_fit, enable_categorical=True)
     dtest = xgb.DMatrix(X_test, label=y_test, enable_categorical=True) if len(X_test) > 0 else None
 
-    model = xgb.train(params, dtrain, num_boost_round=200)
+    eval_model = xgb.train(params, dtrain, num_boost_round=200)
+
+    # Refit final production model on 100% of complete months so peak months remain in training memory
+    X_all, y_all = data[active_features], data['cases']
+    y_all_fit = np.log1p(np.clip(y_all, a_min=0, a_max=None)) if use_log_target else y_all
+    dall = xgb.DMatrix(X_all, label=y_all_fit, enable_categorical=True)
+    model = xgb.train(params, dall, num_boost_round=200)
+    logger.info(f"Refitted final production XGBoost Booster on all {len(X_all)} complete rows.")
 
     metrics = {}
     if dtest is not None:
-        preds = np.clip(model.predict(dtest), a_min=0, a_max=None)
+        raw_preds = eval_model.predict(dtest)
+        preds = np.expm1(raw_preds) if use_log_target else raw_preds
+        preds = np.clip(preds, a_min=0, a_max=None)
         rmse = float(np.sqrt(mean_squared_error(y_test, preds)))
         mae = float(mean_absolute_error(y_test, preds))
 
@@ -268,10 +307,12 @@ def train_model(historical_data, model_path=None, test_months=3):
         baseline_mae = mae
         rmse_improvement_pct = 0.0
         if len(active_features) > len(FEATURES_BASE) and len(X_train) > 0:
-            dtrain_base = xgb.DMatrix(train_data[FEATURES_BASE], label=y_train, enable_categorical=True)
+            dtrain_base = xgb.DMatrix(train_data[FEATURES_BASE], label=y_train_fit, enable_categorical=True)
             dtest_base = xgb.DMatrix(test_data[FEATURES_BASE], label=y_test, enable_categorical=True)
             base_model = xgb.train(params, dtrain_base, num_boost_round=200)
-            base_preds = np.clip(base_model.predict(dtest_base), a_min=0, a_max=None)
+            raw_base_preds = base_model.predict(dtest_base)
+            base_preds = np.expm1(raw_base_preds) if use_log_target else raw_base_preds
+            base_preds = np.clip(base_preds, a_min=0, a_max=None)
             baseline_rmse = float(np.sqrt(mean_squared_error(y_test, base_preds)))
             baseline_mae = float(mean_absolute_error(y_test, base_preds))
             if baseline_rmse > 0:
@@ -289,8 +330,12 @@ def train_model(historical_data, model_path=None, test_months=3):
             'rmse_improvement_pct': rmse_improvement_pct,
             'n_train': int(len(X_train)),
             'n_test': int(len(X_test)),
+            'n_all_refit': int(len(X_all)),
             'n_features': int(len(active_features)),
             'active_features': list(active_features),
+            'target_transform': target_transform,
+            'excluded_partial_months': excluded_partial,
+            'train_date_max': str(pd.to_datetime(data['date'].max()).strftime('%Y-%m-%d')) if not data.empty else None,
             'feature_importance_gain': feature_importance,
         }
         logger.info(
@@ -300,7 +345,7 @@ def train_model(historical_data, model_path=None, test_months=3):
 
     climatology = _compute_province_climatology(data)
 
-    # Save model bundled with province categories, active features, metrics, and climatology
+    # Save model bundled with province categories, active features, metrics, climatology, and transform
     model_path = Path(model_path)
     model_path.parent.mkdir(parents=True, exist_ok=True)
     bundle = {
@@ -309,6 +354,7 @@ def train_model(historical_data, model_path=None, test_months=3):
         'active_features': active_features,    # store which features were used
         'metrics': metrics,
         'climatology': climatology,
+        'target_transform': target_transform,
     }
     joblib.dump(bundle, model_path)
     logger.info(f"Model saved to {model_path}")
@@ -319,7 +365,7 @@ def train_model(historical_data, model_path=None, test_months=3):
 
 
 
-def predict_future(model_bundle, recent_history, n_months=3, weather_df=None):
+def predict_future(model_bundle, recent_history, n_months=3, weather_df=None, partial_month_overrides=None):
     """
     Predict future cases per province for the next `n_months` (default 3 months).
 
@@ -329,15 +375,41 @@ def predict_future(model_bundle, recent_history, n_months=3, weather_df=None):
     If `weather_df` is provided (or climatology was stored in `model_bundle`),
     weather lag features are rolled forward per forecast month using observed
     weather for (prev_year, prev_month) or historical monthly climatological mean.
+
+    partial_month_overrides: optional dict {(province, year, month): cases} or list of
+    partial month dicts with 'prorated_cases' to normalize incomplete trailing months as lag inputs.
     """
     model = model_bundle['model']
     province_categories = model_bundle['province_categories']
     # Use the feature set the model was actually trained with
     active_features = model_bundle.get('active_features', FEATURES_BASE)
     bundle_climatology = model_bundle.get('climatology', {})
+    target_transform = model_bundle.get('target_transform', 'identity')
     weather_lookup = _build_weather_lookup(weather_df)
 
-    prepared = prepare_features(recent_history, province_categories=province_categories)
+    hist_for_fc = recent_history.copy()
+    if partial_month_overrides and not hist_for_fc.empty and {'province', 'year', 'month', 'cases'}.issubset(hist_for_fc.columns):
+        override_map = {}
+        if isinstance(partial_month_overrides, dict):
+            for k, v in partial_month_overrides.items():
+                if isinstance(k, (tuple, list)) and len(k) >= 3:
+                    override_map[(str(k[0]).strip(), int(k[1]), int(k[2]))] = float(v)
+        elif isinstance(partial_month_overrides, list):
+            for item in partial_month_overrides:
+                if isinstance(item, dict) and 'prorated_cases' in item and {'province', 'year', 'month'}.issubset(item.keys()):
+                    override_map[(str(item['province']).strip(), int(item['year']), int(item['month']))] = float(item['prorated_cases'])
+        if override_map:
+            for idx in hist_for_fc.index:
+                key = (
+                    str(hist_for_fc.at[idx, 'province']).strip(),
+                    int(hist_for_fc.at[idx, 'year']),
+                    int(hist_for_fc.at[idx, 'month']),
+                )
+                if key in override_map:
+                    hist_for_fc.at[idx, 'cases'] = override_map[key]
+                    logger.info(f"Applied partial-month lag override for {key}: {override_map[key]:.0f} cases")
+
+    prepared = prepare_features(hist_for_fc, province_categories=province_categories)
     if not bundle_climatology:
         bundle_climatology = _compute_province_climatology(prepared)
 
@@ -434,6 +506,8 @@ def predict_future(model_bundle, recent_history, n_months=3, weather_df=None):
                 predictions = model.predict(dpred)
             except Exception:
                 predictions = model.predict(X_pred)
+            if target_transform == 'log1p':
+                predictions = np.expm1(predictions)
         else:
             predictions = [0] * len(pred_data)
 
