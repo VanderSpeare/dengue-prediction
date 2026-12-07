@@ -854,7 +854,12 @@ def process_patient_data(source_path_or_dir):
 
 def load_population_data(pop_file_path):
     logger.info(f"Loading population data from {pop_file_path}...")
-    pop_df = pd.read_csv(pop_file_path)
+    if pop_file_path and Path(pop_file_path).exists():
+        pop_df = pd.read_csv(pop_file_path)
+    elif mongo_data_service and mongo_data_service.is_connected:
+        pop_df = mongo_data_service.load_dataset("population_adm1_2024", pop_file_path)
+    else:
+        pop_df = pd.read_csv(pop_file_path)
 
     pop_df['ADM1_EN_lower'] = pop_df['ADM1_EN'].str.lower()
     import unicodedata
@@ -883,13 +888,16 @@ def _load_district_population_lookup():
     Trả về dict {(province, district_norm, year): population}.
     """
     pop_3y_path = paths.DATA_DIR / "population" / "population_density_3years.csv"
-    if not pop_3y_path.exists():
-        return {}
-
+    df_p = pd.DataFrame()
     try:
-        df_p = pd.read_csv(pop_3y_path)
+        if mongo_data_service and mongo_data_service.is_connected:
+            df_p = mongo_data_service.load_dataset("population_density_3years", pop_3y_path)
+        elif pop_3y_path.exists():
+            df_p = pd.read_csv(pop_3y_path)
     except Exception as exc:
-        logger.warning(f"Could not read district population file {pop_3y_path}: {exc}")
+        logger.warning(f"Could not read district population data: {exc}")
+        return {}
+    if df_p.empty:
         return {}
 
     if "level" in df_p.columns:
@@ -935,16 +943,19 @@ def load_and_process_new_data(patient_file, pop_file):
     merged['month'] = merged['date'].dt.month
     merged.attrs['partial_months'] = partial_months
 
-    paths.PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
     partial_path = paths.PROCESSED_DIR / "partial_months.json"
     try:
-        partial_path.write_text(
-            json.dumps(partial_months, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
-        logger.info(f"Saved partial months metadata ({len(partial_months)}) to {partial_path}")
+        if mongo_data_service and mongo_data_service.is_connected:
+            mongo_data_service.save_json_document("partial_months", partial_months, partial_path)
+        else:
+            paths.PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
+            partial_path.write_text(
+                json.dumps(partial_months, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+        logger.info(f"Saved partial months metadata ({len(partial_months)})")
     except Exception as exc:
-        logger.warning(f"Could not save partial_months.json: {exc}")
+        logger.warning(f"Could not save partial_months: {exc}")
 
     # 2. Quận / Huyện
     if not dist_df.empty:

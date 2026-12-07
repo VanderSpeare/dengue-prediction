@@ -3,7 +3,7 @@ experiment_v2_service.py
 ========================
 Dịch vụ nạp kết quả thực nghiệm 4 trụ cột (`data/processed/hcmc_experiment_v2_summary.json`),
 chuẩn bị KPI snapshot, xây dựng tiêu đề biểu đồ kèm ký hiệu `!` khoanh tròn giải thích,
-và dựng đầy đủ 21 biểu đồ Plotly cho Dashboard Streamlit (tách biệt logic để dễ kiểm thử đơn vị).
+và dựng đầy đủ 23 biểu đồ Plotly cho Dashboard Streamlit (tách biệt logic để dễ kiểm thử đơn vị).
 """
 from __future__ import annotations
 
@@ -19,144 +19,149 @@ from plotly.subplots import make_subplots
 
 try:
     from . import paths
+    from .mongo_data_service import mongo_data_service
 except ImportError:
     import paths
+    try:
+        from mongo_data_service import mongo_data_service
+    except ImportError:
+        mongo_data_service = None
 
 
 CHART_EXPLANATIONS: Dict[str, Dict[str, Any]] = {
     "forecast_3m": {
-        "title": "📈 Dự báo 3 tháng (12/2026 – 02/2027) & Ngưỡng cảnh báo 4 cấp",
-        "subtitle": "Chuỗi HCDC chuẩn hóa tuần ISO + Vùng bất định + Đối chứng đa mô hình + Ngưỡng P75/P90",
+        "title": "📈 Dự báo 3 tháng (12/2026 – 02/2027) & Khoảng PI Thang Log",
+        "subtitle": "Chuỗi HCDC + PI bất đối xứng 80%/95% (Student-t thang log) + Đối chứng Baseline/ML + Ngưỡng tham khảo P75/P90",
         "bullets": [
-            ("Biểu đồ cho biết gì?", "Theo dõi liên tục số ca thật, tháng suy diễn từ 2024–11/2026 và đường dự báo đệ quy 3 tháng tới của mô hình tốt nhất."),
-            ("Cách đọc trục & màu sắc:", "Chấm xanh là số liệu HCDC thật; kim cương cam là tháng suy diễn kèm thanh sai số; dải xanh lá nhạt là vùng bất định mở rộng dần theo từng bước; hai vạch ngang cam/đỏ là ngưỡng cảnh báo Cao (P75) và Rất cao (P90)."),
-            ("Kết luận thực tế:", "Sau đỉnh tháng 10–11/2026 (~8.558–8.584 ca), mô hình dự báo xu hướng giảm dần qua mùa khô 12/2026 (7.377 ca) → 01/2027 (5.075 ca) → 02/2027 (3.708 ca), ở mức Trung bình (Theo dõi)."),
+            ("Biểu đồ cho biết gì?", "Theo dõi liên tục chuỗi HCDC (24 đủ tổng tháng, 10 tuần đại diện, 1 ước lượng 02/2026) và đường dự báo đệ quy 3 tháng tới của mô hình dẫn đầu Expanding CV (Ridge Regression)."),
+            ("Cách đọc trục & màu sắc:", "Vùng xanh đậm là PI 80% và vùng xanh nhạt là PI 95% (lũy thừa từ sai số Student-t đa bước trên thang log nên bất đối xứng và luôn dương); hai đường ngang cam/đỏ là P75/P90."),
+            ("Kết luận thực tế:", "Ridge Regression dự báo giảm dần theo mùa khô: 12/2026 (7.732 ca; PI 80% [4.641–12.879]) → 01/2027 (5.026 ca) → 02/2027 (3.348 ca). Vì PI 80% vắt qua ranh giới ngưỡng, nhãn cảnh báo chỉ mang tính tham khảo."),
         ],
     },
     "xai_local": {
-        "title": "🔍 Giải thích cục bộ (Local SHAP) cho từng tháng dự báo",
-        "subtitle": "Đóng góp tăng (+) hoặc kéo giảm (-) của từng biến đầu vào lên log(tỷ suất mắc/100k dân/tuần)",
+        "title": "🔍 Giải thích cục bộ (Local LinearSHAP / TreeSHAP) cho từng tháng dự báo",
+        "subtitle": "Đóng góp tăng (+) hoặc kéo giảm (-) của 5 đặc trưng S2 lên log(inc_pw)",
         "bullets": [
-            ("Biểu đồ cho biết gì?", "Giải thích vì sao mô hình lại dự báo tăng hay giảm ở riêng từng tháng 12/2026, 01/2027 và 02/2027."),
-            ("Cách đọc trục & màu sắc:", "Cột hướng lên trên 0 là yếu tố đẩy dịch tăng; cột hướng xuống dưới 0 là yếu tố kéo dịch giảm so với mức nền lịch sử."),
-            ("Kết luận thực tế:", "Tháng 12/2026 còn giữ quán tính cao do đà dịch tháng trước (log_inc_lag1) và mưa cách 2 tháng (rain_lag2); từ 01/2027 bước vào mùa khô, mưa giảm kéo mạnh dự báo đi xuống."),
+            ("Biểu đồ cho biết gì?", "Giải thích trực tiếp đóng góp tuyến tính chính xác (Ridge LinearSHAP) của từng biến S2 vào dự báo 12/2026, 01/2027 và 02/2027."),
+            ("Cách đọc trục & màu sắc:", "Cột hướng lên trên 0 là yếu tố đẩy tỷ suất dịch tăng; cột hướng xuống dưới 0 là yếu tố kéo giảm so với mức nền trung bình."),
+            ("Kết luận thực tế:", "Tháng 12/2026 giữ đà cao nhờ quán tính dịch tháng trước (log_inc_lag1) và lượng mưa tháng 11 (rain_lag1); sang 01–02/2027, yếu tố mùa khô (month_sin/cos) và mưa giảm kéo dự báo đi xuống."),
         ],
     },
     "pop_norm": {
         "title": "👥 Hiệu quả chuẩn hóa Dân số & Tuần ISO trước/sau sáp nhập 1/7/2025",
         "subtitle": "So sánh ca mắc thô (trên) vs tỷ suất chuẩn hóa inc_pw trên 100.000 dân/tuần (dưới)",
         "bullets": [
-            ("Biểu đồ cho biết gì?", "Chứng minh bước chuyển từ 'đếm số ca thô' sang 'tỷ suất trên 100.000 dân/tuần' giúp loại bỏ cú nhảy cơ học khi TP.HCM mở rộng địa giới."),
+            ("Biểu đồ cho biết gì?", "Chứng minh bước chuyển từ 'số ca thô' sang 'tỷ suất trên 100.000 dân/tuần' giúp loại bỏ cú nhảy cơ học khi TP.HCM mở rộng địa giới."),
             ("Cách đọc trục & màu sắc:", "Vạch đỏ đứt nét đánh dấu mốc 1/7/2025 (dân số tăng từ ~9,89 triệu lên ~14,09 triệu và diện tích từ 2.095 lên 6.780,43 km²)."),
-            ("Kết luận thực tế:", "Thay vì bị gãy chuỗi, tỷ suất inc_pw nối mượt hai giai đoạn và chuẩn hóa tháng 4 tuần vs 5 tuần ISO, giữ nguyên được dữ liệu từ T07/2025 để huấn luyện."),
+            ("Kết luận thực tế:", "Tỷ suất inc_pw chuẩn hóa theo dân số và số tuần ISO nối mượt hai giai đoạn, đồng thời loại bỏ nhu cầu đưa pop_density thành biến đầu vào riêng."),
         ],
     },
     "benchmark_6m": {
-        "title": "🏁 Đối chứng 6 mô hình: Holdout T08–T10/2026 & Expanding CV Real MAPE",
-        "subtitle": "So sánh công bằng MLPRegressor, Ridge, SVR (RBF), XGBoost, RandomForest và Baseline mùa vụ",
+        "title": "🏁 Đối chứng 10 mô hình (5 Baselines + 5 ML): Chọn theo CV · Báo cáo Holdout 1 lần",
+        "subtitle": "Persistence, Seasonal-Naive, ETS, ARIMA, Seasonal Mean vs Ridge, MLP (10 seeds), SVR, XGBoost, RandomForest",
         "bullets": [
-            ("Biểu đồ cho biết gì?", "Đánh giá năng lực dự báo ngoài mẫu trên 6 vòng Expanding CV (11 tháng thật) và 3 tháng Holdout cuối cùng T08–T10/2026."),
-            ("Cách đọc trục & màu sắc:", "Bên trái: đường càng bám sát đường đen Thực tế càng tốt. Bên phải: cột xám là sai số CV tháng thật, cột xanh là sai số Holdout — cột càng thấp càng chính xác."),
-            ("Kết luận thực tế:", "MLPRegressor dẫn đầu (Combined MAPE = 14,52%; Holdout MAPE = 2,90%), vượt xa Baseline mùa vụ (38,77%); mô hình cây (XGBoost, RF) dễ bị hụt khi ngoại suy đỉnh mới trên mẫu nhỏ."),
+            ("Biểu đồ cho biết gì?", "Chọn mô hình hoàn toàn bằng Expanding-Window CV (không dùng Holdout); chạy 10 seeds cho mô hình ngẫu nhiên để báo cáo mean ± std, và chỉ mở khóa Holdout T08–T10/2026 một lần duy nhất."),
+            ("Cách đọc trục & màu sắc:", "Cột xanh lam là CV 1-step (kèm thanh ± std 10 seeds), cột xám là CV h-step đệ quy, cột xanh ngọc là Holdout khóa báo cáo 1 lần."),
+            ("Kết luận thực tế:", "Ridge Regression (CV = 22,32%, CV h-step = 28,00%, Holdout = 7,92%) dẫn đầu; tiếp đến MLPRegressor (25,93% ± 1,64%) và các baseline Persistence (28,21%), ETS (29,77%), ARIMA (31,35%), trong khi RF/SVR/XGBoost (40–44%) kém hơn baseline đơn giản."),
         ],
     },
     "ablation_4": {
-        "title": "🧪 Ablation Study 4 tầng: Đóng góp của từng trụ cột dữ liệu",
-        "subtitle": "Thử nghiệm tăng dần 4 → 6 → 8 → 10 đặc trưng trên Combined MAPE (%)",
+        "title": "🧪 Ablation Study thuần Expanding CV: Lý giải rút gọn về S2 (5 biến)",
+        "subtitle": "So sánh CV Real MAPE (%) qua S1 (4) → S2_RainLag1 (5) → S2_Aedes (6) → S2_Flood (6) → Bộ cũ 10 biến",
         "bullets": [
-            ("Biểu đồ cho biết gì?", "Đo lường lợi ích thực sự khi lần lượt bổ sung Khí hậu Lag 1, Mưa cực đoan & Lag 2, rồi GIS Ngập & Mật độ dân số."),
-            ("Cách đọc trục & màu sắc:", "Mỗi cụm cột là một giai đoạn đặc trưng; cột càng thấp mô hình càng chính xác khi kết hợp cả CV tháng thật và Holdout."),
-            ("Kết luận thực tế:", "Bộ 6 biến S2 (+ Mưa & Aedes Lag 1) ổn định CV nhất (TB 5 mô hình giảm từ 21,84% xuống 19,49%), trong khi S4 (đủ 10 biến 4 trụ cột) giúp MLP đạt Holdout tốt nhất (2,90%)."),
+            ("Biểu đồ cho biết gì?", "Kiểm chứng thuần bằng Expanding CV (không rò rỉ Holdout) xem việc bổ sung các biến khí hậu/GIS có thật sự giảm sai số dự báo so với baseline Persistence hay không."),
+            ("Cách đọc trục & màu sắc:", "Mỗi cụm là một cấu hình biến; đường ngang đứt nét là baseline Persistence (28,21%); thanh sai số là ± std qua 10 seeds của MLPRegressor."),
+            ("Kết luận thực tế:", "S2_RainLag1 (5 biến: log_inc_lag1/2, sin/cos, rain_lag1) đạt Ridge CV thấp nhất (22,32%) với Max Exog VIF < 7,5; thêm flood_risk hay đủ 10 biến cũ làm VIF vọt lên 16–38 và tăng sai số CV mạnh."),
         ],
     },
     "spearman_vif": {
-        "title": "🔬 Chẩn đoán Tương quan Spearman & Đa cộng tuyến (VIF) 10 đặc trưng",
-        "subtitle": "Phát hiện biến liên hệ mạnh với dịch và mức độ trùng lặp thông tin giữa các biến đầu vào",
+        "title": "🔬 Chẩn đoán Tương quan Spearman & Đa cộng tuyến (VIF) Tập Rút gọn S2",
+        "subtitle": "Kiểm tra cộng tuyến của 5 biến S2 (loại pop_density, flood_risk_lag1 và aedes_score_lag1)",
         "bullets": [
-            ("Biểu đồ cho biết gì?", "Bên trái đo độ tương quan đơn điệu giữa từng cặp biến; bên phải kiểm tra đa cộng tuyến VIF."),
-            ("Cách đọc trục & màu sắc:", "Heatmap đỏ là tương quan thuận, xanh là nghịch. Ở biểu đồ VIF: xanh dương (<=5) là an toàn, cam (5–10) cần lưu ý, đỏ (>10) trùng lặp cao."),
-            ("Kết luận thực tế:", "log_inc_lag1 (0,904), rain_lag2 (0,752) và flood_risk_lag1 (0,703) liên kết mạnh với dịch; nhóm mưa–muỗi–ngập có VIF cao (>20) vì cùng tăng trong mùa mưa."),
+            ("Biểu đồ cho biết gì?", "Đo tương quan đơn điệu Spearman giữa 5 biến S2 và mục tiêu y_log_inc, đồng thời kiểm tra đa cộng tuyến VIF sau khi loại bỏ các biến thừa/trùng lặp."),
+            ("Cách đọc trục & màu sắc:", "Heatmap đỏ là tương quan thuận, xanh là nghịch. Trên biểu đồ VIF: xanh dương (<=5) an toàn, cam (5–10) chấp nhận được, đỏ (>10) cần lưu ý."),
+            ("Kết luận thực tế:", "Việc bỏ pop_density (đã chuẩn hóa trong inc_pw) và bỏ flood_risk/aedes (suy dẫn trực tiếp từ mưa–nhiệt–triều, VIF > 60) giúp toàn bộ biến ngoại sinh S2 giữ VIF <= 7,47."),
         ],
     },
     "xai_global": {
-        "title": "🧠 Giải thích mô hình toàn cục (XAI): TreeSHAP, LinearSHAP & Beeswarm",
-        "subtitle": "Xếp hạng tầm quan trọng đặc trưng và chiều hướng tác động (thấp/cao) lên tỷ suất dịch",
+        "title": "🧠 Giải thích mô hình toàn cục (XAI): Ridge LinearSHAP, TreeSHAP & Beeswarm",
+        "subtitle": "Xếp hạng đóng góp của 5 biến S2 và chiều hướng tác động (thấp/cao) lên log(inc_pw)",
         "bullets": [
-            ("Biểu đồ cho biết gì?", "Mở hộp đen AI xem mô hình dựa vào biến nào nhiều nhất và giá trị cao/thấp của biến đó đẩy dịch lên hay kéo xuống."),
-            ("Cách đọc trục & màu sắc:", "Bên phải là biểu đồ đàn ong (Beeswarm): mỗi chấm là 1 tháng; chấm đỏ là giá trị biến cao, xanh là thấp; nằm bên phải 0 làm tăng dịch, bên trái 0 làm giảm."),
-            ("Kết luận thực tế:", "Top 3 động lực đồng thuận nhất là log_inc_lag1 (quán tính dịch), rain_lag2 (mưa trễ 2 tháng) và pop_density (mật độ dân số)."),
+            ("Biểu đồ cho biết gì?", "Hiển thị phân rã LinearSHAP chính xác trên mô hình dẫn đầu CV (Ridge Regression) đối chiếu cùng TreeSHAP trên tập S2."),
+            ("Cách đọc trục & màu sắc:", "Bên phải là Beeswarm LinearSHAP của Ridge: mỗi chấm là 1 tháng; chấm đỏ là giá trị biến cao, xanh là thấp; nằm bên phải 0 đẩy dịch tăng."),
+            ("Kết luận thực tế:", "Đà dịch trễ 1 tháng (log_inc_lag1) và lượng mưa trễ 1 tháng đồng nhất 13 trạm (rain_lag1) kết hợp chu kỳ mùa vụ (month_sin/cos) chi phối phần lớn biên độ dịch."),
         ],
     },
     "raw_audit": {
         "title": "📋 Kiểm kê dữ liệu gốc HCDC (01/2024 – 11/2026)",
-        "subtitle": "Ma trận 35 tháng (24 tháng có số liệu thật · 11 tháng trống cần suy diễn) & tổng ca tích lũy theo năm",
+        "subtitle": "Ma trận 35 tháng (24 tháng đủ tổng tháng · 10 tháng tuần đại diện · 1 tháng trống 02/2026) & tổng ca theo năm",
         "bullets": [
-            ("Biểu đồ cho biết gì?", "Cho thấy bức tranh đầy đủ của file Excel gốc HCDC giai đoạn 2024–11/2026 sau khi loại bỏ hoàn toàn năm 2023 (do năm 2023 không có số liệu thật theo tháng)."),
-            ("Cách đọc trục & màu sắc:", "Bên trái: ô xanh lam là tháng đủ số liệu thật, ô cam là tháng trống được suy diễn theo mốc tích lũy (có dấu *), ô xám là 12/2026 chưa tới kỳ. Bên phải: số tháng thật vs tháng trống kèm tổng ca cả năm."),
-            ("Kết luận thực tế:", "Năm 2023 bị loại bỏ hoàn toàn vì không có số liệu thật theo tháng (chỉ là suy diễn); giai đoạn 01/2024–11/2026 còn 35 tháng gồm 24 tháng thật và 11 tháng trống suy diễn có ràng buộc tích lũy làm nền ổn định cho mô hình."),
+            ("Biểu đồ cho biết gì?", "Cho thấy bức tranh đầy đủ của file Excel gốc HCDC giai đoạn 01/2024–11/2026 sau khi loại bỏ hoàn toàn năm 2023 (0/52 tuần thực đo)."),
+            ("Cách đọc trục & màu sắc:", "Bên trái: xanh lam là tháng đủ tổng tháng HCDC, xanh ngọc (†) là tháng quy đổi từ tuần đại diện, cam (*) là 02/2026 ước lượng tích lũy, xám là 12/2026 chưa tới kỳ. Bên phải: cơ cấu số tháng theo năm kèm tổng ca."),
+            ("Kết luận thực tế:", "Giai đoạn 01/2024–11/2026 có 24 tháng đủ tổng tháng và 10 tháng có tuần đại diện thực đo (34/35 tháng có dữ liệu gốc); chỉ duy nhất 02/2026 (0/4 tuần) được ước lượng từ mốc tích lũy Q1/2026 (13.294 ca)."),
         ],
     },
     "mom_backtest": {
         "title": "🔄 Tốc độ biến động mùa vụ (% MoM) & Kiểm chứng che ẩn Backtest",
-        "subtitle": "Chu kỳ tăng/giảm từng tháng theo tuần ISO (trái) và kiểm chứng Leave-One-Year-Out trên 14 tháng thật (phải)",
+        "subtitle": "Chu kỳ tăng/giảm từng tháng theo tuần ISO (trái) và kiểm chứng Leave-One-Year-Out trên 28 tháng thực đo (phải)",
         "bullets": [
-            ("Biểu đồ cho biết gì?", "Đo tốc độ tăng/giảm bình quân hàng tháng (% MoM) dùng để nội suy tháng khuyết và kiểm tra sai số khi che ẩn các tháng đã biết đáp án."),
-            ("Cách đọc trục & màu sắc:", "Bên trái: cột xanh là mùa khô giảm đều (T1–T5), cột cam là mùa mưa tăng mạnh (đỉnh tăng tốc T6–T7 tới +86,1%). Bên phải: đường xanh là số ca thật HCDC, đường cam là kết quả suy diễn % MoM trên 14 tháng kiểm chứng."),
-            ("Kết luận thực tế:", "Phương pháp % MoM theo tuần đạt MAPE = 21,35% (Median APE = 17,53%, MAE = 844 ca) trước khi ràng buộc thêm mốc tích lũy."),
+            ("Biểu đồ cho biết gì?", "Đo tốc độ tăng/giảm bình quân hàng tháng (% MoM) dùng để kiểm tra ổn định mùa vụ và làm baseline cho tháng khuyết hoàn toàn."),
+            ("Cách đọc trục & màu sắc:", "Bên trái: cột xanh là mùa khô giảm đều (T1–T5), cột cam là mùa mưa tăng mạnh (đỉnh tăng tốc T7 tới +75,9%). Bên phải: đường xanh là số ca thực đo HCDC/tuần đại diện, đường cam là kết quả ước lượng % MoM trên 28 tháng kiểm chứng."),
+            ("Kết luận thực tế:", "Phương pháp % MoM theo tuần đạt MAPE = 20,08% (Median APE = 18,93%, MAE = 794 ca); trong khi kiểm chứng Leave-Weeks-Out cho tuần đại diện đạt Median APE chỉ 7,33% (1 tuần) → 5,66% (2 tuần) → 3,24% (3 tuần)."),
         ],
     },
     "imputed_months": {
-        "title": "🧩 Suy diễn 11 tháng trống có ràng buộc mốc tích lũy (2024–2026)",
-        "subtitle": "So sánh ước lượng thuần % MoM với kết quả đã hiệu chỉnh khớp 100% mốc tích lũy HCDC kèm biên độ sai số",
+        "title": "🧩 Chuẩn hóa 10 tháng tuần đại diện & 1 tháng ước lượng (2024–2026)",
+        "subtitle": "So sánh ước lượng thuần % MoM với kết quả quy đổi từ tuần đại diện / ràng buộc tích lũy kèm biên độ sai số",
         "bullets": [
-            ("Biểu đồ cho biết gì?", "Minh bạch hóa toàn bộ 11 tháng khuyết trong cửa sổ huấn luyện ML (03–07/2024, 07–08/2025, 01–03/2026 và 11/2026 mới có 3/4 tuần thật)."),
-            ("Cách đọc trục & màu sắc:", "Cột xám là ước lượng thuần % MoM; cột xanh (địa giới cũ) / cam (địa giới mới) là số ca sau ràng buộc khớp mốc tích lũy kèm thanh sai số (± ca)."),
-            ("Kết luận thực tế:", "Tháng 11/2026 có 3 tuần thật (6.689 ca) được cộng tuần 48 thành 8.584 ca (±1.003 ca), còn Q1/2026 khớp chính xác mốc tích lũy 13.294 ca."),
+            ("Biểu đồ cho biết gì?", "Minh bạch hóa 10 tháng quy đổi từ 1–3 tuần đại diện thực đo (03–07/2024, 07–08/2025, 01/2026, 03/2026, 11/2026) và 1 tháng khuyết hoàn toàn 02/2026 (0/4 tuần)."),
+            ("Cách đọc trục & màu sắc:", "Cột xám là ước lượng thuần % MoM; cột xanh dương (cũ) / xanh ngọc (mới) là tháng tuần đại diện; cột cam đậm là 02/2026 ước lượng từ mốc tích lũy kèm thanh sai số (± ca)."),
+            ("Kết luận thực tế:", "Tháng 11/2026 có 3/4 tuần thực đo (W45–W47 = 6.689 ca) quy đổi đạt 8.919 ca (±340 ca; 3,81%), còn 02/2026 ước lượng từ phần dư Q1/2026 (13.294 ca) đạt 3.966 ca (±770 ca)."),
         ],
     },
     "station_weights": {
-        "title": "📡 Trọng số dân số mạng lưới khí tượng (13 trạm cũ → 28 trạm mới)",
-        "subtitle": "Phân bổ ảnh hưởng khí hậu theo dân số quận/huyện lân cận (không cào bằng vùng thưa dân và vùng đông dân)",
+        "title": "📡 Trọng số mạng lưới khí tượng: Giữ đồng nhất 13 trạm TP.HCM lõi",
+        "subtitle": "Dùng CÙNG 13 trạm TP.HCM cũ (trái) cho cả giai đoạn 2024–2027 để tránh đứt gãy trạm đo tại 1/7/2025",
         "bullets": [
-            ("Biểu đồ cho biết gì?", "Trình bày cách tổng hợp dữ liệu từ 13 trạm TP.HCM cũ (trước 1/7/2025) và 28 trạm TP.HCM mở rộng (từ 1/7/2025) thành chuỗi thời tiết đại diện dân cư."),
-            ("Cách đọc trục & màu sắc:", "Bên trái: tỷ trọng 13 trạm cũ. Bên phải: Top 15 trong 28 trạm mới, phân biệt trạm TP.HCM lõi (xanh ngọc) và trạm Bình Dương / BR-VT sáp nhập (vàng cam)."),
-            ("Kết luận thực tế:", "Các khu vực đông dân như Chợ Lớn, Thủ Đức, Tân Bình, Bình Chánh chi phối tỷ trọng lớn nhất, phản ánh đúng mức độ phơi nhiễm dịch tễ."),
+            ("Biểu đồ cho biết gì?", "Trình bày trọng số dân số của 13 trạm TP.HCM lõi được dùng xuyên suốt mọi tháng 01/2024–02/2027, đặt cạnh 28 trạm mở rộng để đối chiếu kiểm toán."),
+            ("Cách đọc trục & màu sắc:", "Bên trái: tỷ trọng 13 trạm lõi dùng làm chuỗi khí hậu đồng nhất. Bên phải: Top 15/28 trạm sau sáp nhập chỉ phục vụ kiểm toán sai biệt."),
+            ("Kết luận thực tế:", "Lượng mưa trung bình 13 trạm lõi tương quan r = 0,9993 (chênh trung bình chỉ 3,68 mm/tháng) với mạng 28 trạm sau 7/2025 nhưng loại bỏ hoàn toàn nhiễu thay đổi trạm đo."),
         ],
     },
     "climate_gis_4p": {
-        "title": "🌦️ Chuỗi 4 Trụ Cột sau xử lý: Mưa 28 trạm · Aedes · Ngập GIS IDW vs Tỷ suất dịch",
-        "subtitle": "Đối chiếu đồng thời lượng mưa trọng số, chỉ số muỗi Aedes, điểm ngập 20 vùng (IDW) và tỷ suất inc_pw (01/2024–11/2026)",
+        "title": "🌦️ Chuỗi Khí hậu Đồng nhất 13 Trạm · Biến đối chứng Aedes & Ngập GIS vs inc_pw",
+        "subtitle": "Chuỗi mưa đồng nhất 13 trạm (dùng cho mô hình S2) đặt cạnh Aedes & Ngập GIS IDW (đối chứng 2024–11/2026)",
         "bullets": [
-            ("Biểu đồ cho biết gì?", "Tổng hợp toàn bộ đầu vào đã xử lý của 4 trụ cột theo từng tháng trước khi tạo biến trễ (lag 1–2 tháng) cho mô hình học máy."),
-            ("Cách đọc trục & màu sắc:", "Tầng trên: cột xanh là lượng mưa trọng số (mm), đường đỏ là tỷ suất inc_pw (/100k dân/tuần). Tầng dưới: đường xanh lá là điểm muỗi Aedes (0–100), đường tím là nguy cơ ngập GIS IDW (0–100) và cột xanh nhạt là số ngày mưa lớn."),
-            ("Kết luận thực tế:", "Đỉnh mưa, chỉ số Aedes (~100) và ngập GIS (>75–84 điểm) xuất hiện vào T6–T10, kéo đỉnh tỷ suất dịch tăng theo độ trễ 1–2 tháng."),
+            ("Biểu đồ cho biết gì?", "Theo dõi lượng mưa trọng số 13 trạm đồng nhất theo từng tháng cạnh tỷ suất dịch inc_pw, cùng hai biến đối chứng Aedes và Ngập IDW."),
+            ("Cách đọc trục & màu sắc:", "Vạch đỏ đánh dấu 1/7/2025: dân số thay đổi nhưng tập trạm khí tượng giữ cố định 13 trạm trước và sau sáp nhập."),
+            ("Kết luận thực tế:", "Chỉ giữ lại mưa trễ 1 tháng (rain_lag1) từ chuỗi đồng nhất 13 trạm vào tập S2 giúp mô hình gọn, không bị nhiễu cộng tuyến với Aedes hay Ngập GIS."),
         ],
     },
     "yoy": {
         "title": "📈 So sánh diễn biến 12 tháng: 2024 – 2026",
-        "subtitle": "Chuỗi số liệu HCDC TP.HCM đã chuẩn hóa (phân biệt tháng thật vs tháng suy diễn) & đối chiếu qua các năm",
+        "subtitle": "Chuỗi số liệu HCDC TP.HCM đã chuẩn hóa (phân biệt đủ tổng tháng · tuần đại diện · ước lượng)",
         "bullets": [
             ("Biểu đồ cho biết gì?", "Cho thấy chu kỳ tăng giảm theo mùa qua các năm 2024, 2025, 2026 và mức độ dịch năm hiện tại so với cùng kỳ."),
-            ("Cách đọc trục & màu sắc:", "Trục ngang là 12 tháng (T1–T12), trục dọc là số ca. Đường đứt xám là 2024, xanh ngọc là 2025, đỏ đậm là 2026; điểm tròn là số liệu thật HCDC, điểm thoi là tháng suy diễn có ràng buộc tích lũy."),
+            ("Cách đọc trục & màu sắc:", "Trục ngang là T1–T12; chấm tròn là đủ tổng tháng HCDC, ô vuông là quy đổi tuần đại diện, kim cương là 02/2026 ước lượng tích lũy."),
             ("Kết luận thực tế:", "Sau mốc sáp nhập 1/7/2025 (14,09 triệu dân), quy mô ca mắc TP.HCM mới tăng lên vùng 8.000–11.500 ca/tháng trong mùa cao điểm T7–T12."),
         ],
     },
     "top5_comp": {
-        "title": "🏆 Top 5 Quận/Huyện nguy cơ nền & Đối chiếu 6 mô hình",
-        "subtitle": "Xếp hạng khu vực trọng điểm từ dữ liệu có địa chỉ 2024–2025 và bảng dự báo đa mô hình",
+        "title": "🏆 Top 5 Quận/Huyện nguy cơ nền & Đối chiếu 10 mô hình (Baselines + ML)",
+        "subtitle": "Xếp hạng khu vực trọng điểm từ dữ liệu 2024–2025 và bảng dự báo 10 mô hình",
         "bullets": [
-            ("Bảng này cho biết gì?", "So sánh con số dự báo 3 tháng của cả 6 mô hình và liệt kê 5 quận/huyện có nền dịch cao nhất trước khi sáp nhập."),
-            ("Cách đọc thông tin:", "Các mô hình cùng đồng thuận xu hướng giảm từ 12/2026 sang 02/2027; 5 quận/huyện giúp ưu tiên lực lượng dự phòng."),
+            ("Bảng này cho biết gì?", "So sánh con số dự báo 3 tháng của 5 Baseline + 5 ML và liệt kê 5 quận/huyện có nền dịch cao nhất."),
+            ("Cách đọc thông tin:", "Các mô hình ML tuyến tính/phi tuyến (Ridge, MLP) dự báo giảm theo mùa khô; Persistence giữ tỷ suất kỳ gần nhất còn Seasonal-Naive lặp lại cùng kỳ năm trước."),
             ("Lưu ý dữ liệu:", "Hồ sơ `sxh2026.xlsx` ẩn danh địa chỉ nên phần chia theo quận dựa trên phân bổ nền giai đoạn 2024–2025."),
         ],
     },
     "weather_compare": {
-        "title": "🌦️ Đối chiếu Khí tượng Đa trạm · Aedes · Ngập GIS & Tỷ suất dịch theo tháng",
-        "subtitle": "Quan sát độ trễ sinh học giữa mưa (13→28 trạm), chỉ số muỗi Aedes, ngập IDW và tỷ suất mắc inc_pw",
+        "title": "🌦️ Đối chiếu Khí hậu Đồng nhất 13 Trạm · Aedes · Ngập GIS & Tỷ suất dịch",
+        "subtitle": "Quan sát độ trễ sinh học giữa lượng mưa (đồng nhất 13 trạm), muỗi Aedes, ngập IDW và tỷ suất inc_pw",
         "bullets": [
-            ("Biểu đồ cho biết gì?", "Đặt dữ liệu khí hậu & GIS đã xử lý theo trọng số dân số cạnh đường dịch tễ TP.HCM để quan sát trực quan tác động của thời tiết."),
-            ("Cách đọc thông tin:", "Tầng trên là cột lượng mưa trọng số (mm) và đường đỏ tỷ suất inc_pw (/100k dân/tuần); tầng dưới là điểm muỗi Aedes, nguy cơ ngập GIS IDW và số ngày mưa lớn."),
-            ("Kết luận thực tế:", "Đỉnh dịch thường xuất hiện chậm hơn đỉnh mưa khoảng 1–2 tháng (khớp với phát hiện `rain_lag2` trong mô hình XAI)."),
+            ("Biểu đồ cho biết gì?", "Đặt dữ liệu thời tiết đồng nhất 13 trạm cạnh đường dịch tễ TP.HCM để quan sát trực quan tác động độ trễ khí hậu."),
+            ("Cách đọc thông tin:", "Tầng trên là lượng mưa 13 trạm (mm) và tỷ suất inc_pw; tầng dưới là điểm Aedes & ngập GIS đối chứng."),
+            ("Kết luận thực tế:", "Lượng mưa đầu–giữa mùa mưa đi trước sóng tăng tỷ suất mắc khoảng 1–2 tháng."),
         ],
     },
     "epi_expert_analysis": {
@@ -164,87 +169,119 @@ CHART_EXPLANATIONS: Dict[str, Dict[str, Any]] = {
         "subtitle": "Gửi số liệu giám sát hoặc dán báo cáo dịch tễ để Gemini đóng vai Chuyên gia Dịch tễ học phân tích chuyên sâu & đề xuất ứng phó",
         "bullets": [
             ("Công cụ này làm gì?", "Đóng vai Chuyên gia Cao cấp về Dịch tễ học & Kiểm soát Bệnh truyền nhiễm, tiếp nhận số liệu giám sát ca mắc, ca nặng, ổ dịch, chỉ số véc-tơ hoặc báo cáo thực địa để phân tích chuyên sâu."),
-            ("Cách sử dụng:", "Chọn nhanh mẫu báo cáo hoặc nhập thông tin dịch tễ của địa bàn (có thể bật đối chiếu nền 4 trụ cột TP.HCM từ notebook và Google Search Grounding), sau đó bấm gửi phân tích."),
-            ("Kết quả đầu ra:", "Phân tầng mức nguy cơ & độ khẩn, phân tích tốc độ lây truyền – gánh nặng ca nặng, cảnh báo dấu hiệu đỏ, chỉ ra khoảng trống dữ liệu và lập kế hoạch ứng phó 24–48h / 1–2 tuần kèm tệp báo cáo Markdown."),
+            ("Cách sử dụng:", "Chọn nhanh mẫu báo cáo hoặc nhập thông tin dịch tễ của địa bàn (có thể bật đối chiếu nền TP.HCM từ notebook và Google Search Grounding), sau đó bấm gửi phân tích."),
+            ("Kết quả đầu ra:", "Phân tầng mức nguy cơ & độ khẩn, phân tích tốc độ lây truyền – gánh nặng ca nặng, cảnh báo dấu hiệu đỏ, chỉ ra khoảng trống dữ liệu và lập kế hoạch ứng phó 24–48h / 1–2 tuần."),
         ],
     },
     "dengue_vs_temp": {
-        "title": "🌡️ Quan hệ Dịch tễ SXH ↔ Nhiệt độ & Nắng nóng (Temperature / Heat)",
-        "subtitle": "Kiểm tra xem nhiệt độ cao có gắn với ca mắc tăng hay vùng nhiệt ẩm tối ưu cho muỗi Aedes (26–30°C) mới bùng phát mạnh",
+        "title": "🌡️ Quan hệ Dịch tễ SXH ↔ Nhiệt độ & Nắng nóng (13 Trạm Đồng Nhất)",
+        "subtitle": "Kiểm tra vùng nhiệt ẩm tối ưu cho muỗi Aedes (26–30°C) vs nắng nóng khô mùa khô",
         "bullets": [
-            ("Biểu đồ cho biết gì?", "Đối chiếu nhiệt độ trung bình (temp_w), độ ẩm (hum_w) và tỷ suất mắc inc_pw tại TP.HCM (01/2024–11/2026)."),
-            ("Cách đọc trục & màu sắc:", "Bên trái: trục ngang là nhiệt độ (°C), dải xanh là vùng sinh sản tối ưu của muỗi Aedes (26–30°C), màu chấm thể hiện độ ẩm (%). Bên phải: đường cam là nhiệt độ theo tháng, đường đỏ là tỷ suất inc_pw."),
-            ("Kết luận thực tế:", "Ở TP.HCM (khí hậu nhiệt đới), nắng nóng khô đỉnh điểm mùa khô (30–31,5°C, ẩm <68%) lại có số ca thấp nhất (Spearman r = -0,638); dịch bùng phát mạnh khi nhiệt độ dịu xuống 26–28,5°C kèm độ ẩm >80%."),
+            ("Biểu đồ cho biết gì?", "Đối chiếu nhiệt độ trung bình (temp_w 13 trạm), độ ẩm và tỷ suất inc_pw tại TP.HCM (01/2024–11/2026)."),
+            ("Cách đọc trục & màu sắc:", "Dải xanh là vùng 26–30°C; màu chấm thể hiện độ ẩm (%). Bên phải so diễn biến theo tháng."),
+            ("Kết luận thực tế:", "Nắng nóng khô đỉnh điểm mùa khô (30–31,5°C) tương quan nghịch với ca mắc (Spearman âm rõ rệt); dịch tăng mạnh khi nhiệt dịu 26–28,5°C và ẩm >80%."),
         ],
     },
     "dengue_vs_rain": {
-        "title": "🌧️ Quan hệ Dịch tễ SXH ↔ Lượng mưa & Thời tiết theo Độ trễ (Lag 0 → Lag 2)",
-        "subtitle": "Kiểm chứng mưa nhiều làm tăng nước đọng lăng quăng và kéo đỉnh dịch sau 1–2 tháng",
+        "title": "🌧️ Quan hệ Dịch tễ SXH ↔ Lượng mưa 13 Trạm theo Độ trễ (Lag 0 → Lag 2)",
+        "subtitle": "Kiểm chứng độ trễ sinh học từ mưa đọng → muỗi Aedes → ca bệnh sau 1–2 tháng",
         "bullets": [
-            ("Biểu đồ cho biết gì?", "So sánh trực tiếp tương quan giữa lượng mưa cùng tháng (Lag 0), trễ 1 tháng (Lag 1) và trễ 2 tháng (Lag 2) với tỷ suất inc_pw."),
-            ("Cách đọc trục & màu sắc:", "3 khung từ trái sang phải tăng dần độ trễ; màu điểm biểu thị chỉ số sinh thái muỗi Aedes (0–100) và đường đỏ là xu hướng tuyến tính OLS."),
-            ("Kết luận thực tế:", "Tương quan tăng vọt từ Lag 0 (r = +0,260) → Lag 1 (r = +0,571) → đạt cực đại ở Lag 2 (r = +0,754), khẳng định chu kỳ từ mưa đọng → muỗi trưởng thành → ca bệnh mất ~1–2 tháng."),
+            ("Biểu đồ cho biết gì?", "So sánh trực tiếp tương quan giữa lượng mưa 13 trạm cùng tháng (Lag 0), trễ 1 tháng (Lag 1) và trễ 2 tháng (Lag 2) với tỷ suất inc_pw."),
+            ("Cách đọc trục & màu sắc:", "3 khung từ trái sang phải tăng dần độ trễ; màu điểm biểu thị chỉ số Aedes và đường đỏ là xu hướng OLS."),
+            ("Kết luận thực tế:", "Tương quan Spearman tăng vọt từ Lag 0 lên Lag 1 và Lag 2, khẳng định hiệu ứng trễ mưa 1–2 tháng."),
         ],
     },
     "dengue_vs_flood": {
-        "title": "🌊 Quan hệ Dịch tễ SXH ↔ Ngập lụt & Triều cường (Hiệu ứng Hậu ngập)",
-        "subtitle": "Kiểm tra mức tăng tỷ suất ca bệnh tại thời điểm ngập (t) và sau ngập 1–2 tháng (t+1, t+2)",
+        "title": "🌊 Quan hệ Dịch tễ SXH ↔ Ngập lụt & Triều cường (Biến Đối Chứng GIS)",
+        "subtitle": "Kiểm tra tỷ suất ca bệnh tại t, t+1, t+2 theo 3 ngưỡng ngập Thấp / Trung bình / Cao",
         "bullets": [
-            ("Biểu đồ cho biết gì?", "Đo lường mối liên hệ giữa nguy cơ ngập GIS IDW (20 vùng ngập TP.HCM) với tỷ suất ca mắc theo độ trễ hậu ngập."),
-            ("Cách đọc trục & màu sắc:", "Bên trái: nguy cơ ngập tháng trước vs tỷ suất inc_pw (màu chấm là hệ số triều cường). Bên phải: tỷ suất inc_pw trung bình tại t, t+1, t+2 theo 3 ngưỡng ngập Thấp (<40), Trung bình (40–65), Cao (≥65)."),
-            ("Kết luận thực tế:", "Tháng ngập Cao (≥65) có tỷ suất trung bình sau ngập 1 tháng (t+1) đạt 11,79/100k/tuần (~6.994 ca), cao gấp 4,1 lần so với nhóm ngập Thấp (2,89/100k/tuần); Spearman Lag 2 đạt r = +0,772."),
+            ("Biểu đồ cho biết gì?", "Đo lường mối liên hệ dịch tễ hậu ngập của điểm ngập GIS IDW (giải thích lý do khám phá EDA nhưng tách khỏi tập S2 vì cộng tuyến với rain_lag1)."),
+            ("Cách đọc trục & màu sắc:", "Bên trái: điểm ngập tháng trước vs inc_pw. Bên phải: tỷ suất TB tại t, t+1, t+2 theo 3 ngưỡng ngập."),
+            ("Kết luận thực tế:", "Nhóm tháng ngập Cao (≥65) có tỷ suất sau 1 tháng cao gấp ~4 lần nhóm ngập Thấp."),
         ],
     },
     "dengue_vs_pop": {
         "title": "👥 Quan hệ Dịch tễ SXH ↔ Dân số & Mật độ Dân số (Không gian & Thời gian)",
-        "subtitle": "So sánh 31 Quận/Huyện TP.HCM (trái) và tác động mở rộng địa giới 1/7/2025 từ 9,89 triệu lên 14,09 triệu dân (phải)",
+        "subtitle": "So sánh 31 Quận/Huyện TP.HCM (trái) và tác động mở rộng địa giới 1/7/2025 từ 9,89M lên 14,09M dân (phải)",
         "bullets": [
-            ("Biểu đồ cho biết gì?", "Kiểm tra cả hai chiều: các quận đông dân/mật độ cao có nhiều ca hơn không, và biến thiên dân số theo mốc sáp nhập ảnh hưởng thế nào đến tổng ca."),
-            ("Cách đọc trục & màu sắc:", "Bên trái: mật độ dân số 2025 (người/km², thang log) vs số ca theo quận; kích thước bong bóng tỷ lệ với dân số, màu xanh ngọc là 22 quận/huyện lõi TP.HCM và màu vàng là 9 địa bàn sáp nhập. Bên phải: ca trung bình tháng trước vs sau 1/7/2025."),
-            ("Kết luận thực tế:", "Các quận mật độ cao & đông dân (Bình Thạnh, Gò Vấp, Quận 12, Thủ Đức, Phú Nhuận) có tương quan dương rõ rệt (r mật độ = +0,597); tổng ca TP.HCM tăng vọt sau sáp nhập 1/7/2025 do dân số cộng gộp tăng +42,5%."),
+            ("Biểu đồ cho biết gì?", "Kiểm tra cả hai chiều: chênh lệch không gian giữa các quận đông dân và cú nhảy cơ học theo thời gian khi sáp nhập địa giới."),
+            ("Cách đọc trục & màu sắc:", "Bên trái: mật độ dân số 2025 (log) vs ca tích lũy theo quận. Bên phải: ca trung bình tháng trước vs sau 1/7/2025."),
+            ("Kết luận thực tế:", "Không gian quận/huyện tương quan thuận mạnh với mật độ; theo thời gian, sáp nhập làm quy mô dân số tăng +42,5% nên mục tiêu phải dùng inc_pw."),
         ],
     },
     "factor_relations": {
-        "title": "🔗 Tương tác Nội tại giữa Các Yếu tố (Nhiệt độ · Mưa · Ngập · Aedes)",
-        "subtitle": "Khám phá mối quan hệ giữa chính các biến môi trường với nhau (lý giải cơ chế đa cộng tuyến & sinh thái)",
+        "title": "🔗 Tương tác Nội tại (Chứng minh Cộng tuyến Mưa – Ngập – Aedes)",
+        "subtitle": "Lý giải cơ chế vì sao loại flood_risk_lag1 và aedes_score_lag1 khỏi tập S2 rút gọn",
         "bullets": [
-            ("Biểu đồ cho biết gì?", "Đặt 4 cặp yếu tố môi trường cạnh nhau: Nhiệt độ vs Mưa, Mưa vs Ngập (theo Triều cường), Nhiệt độ vs Độ ẩm (theo Aedes) và Ngập vs Aedes."),
-            ("Cách đọc trục & màu sắc:", "Ô (2,1) tô xanh vùng tối ưu 26–30°C kèm vạch đứt độ ẩm 80%; các điểm màu thể hiện mức độ của biến thứ ba (Triều cường, Aedes, Lượng mưa)."),
-            ("Kết luận thực tế:", "Mưa quyết định trực tiếp nguy cơ ngập (r = +0,892) và kéo ngập–Aedes đồng biến cực mạnh (r = +0,912), trong khi nắng nóng cao lại nghịch biến với độ ẩm (r = -0,563) và mưa (r = -0,338)."),
+            ("Biểu đồ cho biết gì?", "Đặt 4 cặp yếu tố môi trường cạnh nhau để minh họa mức độ trùng lặp thông tin nội tại giữa mưa, ngập GIS và chỉ số Aedes."),
+            ("Cách đọc trục & màu sắc:", "Mỗi khung thể hiện 1 cặp biến cùng đường xu hướng OLS và hệ số Spearman."),
+            ("Kết luận thực tế:", "Lượng mưa quyết định trực tiếp điểm ngập và Aedes (r ~ 0,90) — đưa đồng thời cả 3 vào tập mẫu nhỏ N=28 gây đa cộng tuyến nặng mà không mang lại thông tin mới."),
         ],
     },
     "cv_oof_traj": {
-        "title": "📉 Quỹ đạo Dự báo Ngoài mẫu Expanding-Window CV (6 Folds · 16 tháng OOF)",
-        "subtitle": "So sánh độ bám đường cong dịch theo thời gian của 6 mô hình trước giai đoạn Holdout T08–T10/2026",
+        "title": "📉 Quỹ đạo Dự báo Ngoài mẫu Expanding-Window CV (10 Mô hình · 16 tháng OOF)",
+        "subtitle": "So sánh độ bám đường cong dịch của 5 Baselines & 5 ML trước giai đoạn Holdout khóa T08–T10/2026",
         "bullets": [
-            ("Biểu đồ cho biết gì?", "Cho thấy từng điểm dự báo thử (Out-of-Fold) qua 6 vòng kiểm chứng thời gian mở rộng dần từ 03/2025 đến 07/2026."),
-            ("Cách đọc trục & màu sắc:", "Đường đen đậm là chuỗi thực tế HCDC (chấm tròn là số thật, thoi là tháng suy diễn); đường xanh ngọc đậm là mô hình tốt nhất MLPRegressor."),
-            ("Kết luận thực tế:", "MLPRegressor bám sát bước chuyển mùa và quy mô dịch sau sáp nhập 07/2025 tốt nhất (CV Real R² = 0,556; MAPE = 26,15%), vượt xa Baseline mùa vụ (54,33%)."),
+            ("Biểu đồ cho biết gì?", "Cho thấy từng điểm dự báo thử (OOF) qua 6 vòng mở rộng từ 03/2025 đến 07/2026."),
+            ("Cách đọc trục & màu sắc:", "Đường đen là chuỗi thực tế; đường xanh dương đậm là quán quân CV Ridge Regression; đường xám/hồng là các baseline Persistence & ETS."),
+            ("Kết luận thực tế:", "Ridge Regression bám sát xu hướng nhất trên toàn tập CV (R² = 0,709; RMSE_log = 0,375), vượt nhóm cây/kernel và nhỉnh hơn các baseline đơn biến."),
+        ],
+    },
+    "merger_sensitivity": {
+        "title": "🧭 Nhạy cảm Mốc Sáp Nhập: Toàn chuỗi 13 trạm (N=28) vs Chỉ Tiền Sáp Nhập (N=15)",
+        "subtitle": "Kiểm tra kết luận có thay đổi không khi loại hẳn toàn bộ giai đoạn từ T06/2025 trở đi",
+        "bullets": [
+            ("Biểu đồ cho biết gì?", "So sánh CV Real MAPE (%) trên toàn chuỗi 13 trạm đồng nhất vs khi cắt bỏ hoàn toàn các tháng từ 06/2025 trở đi."),
+            ("Cách đọc trục & màu sắc:", "Cột xanh dương là toàn chuỗi sau chuẩn hóa inc_pw (N=28); cột cam là chỉ dữ liệu tiền sáp nhập <=05/2025 (N=15)."),
+            ("Kết luận thực tế:", "Khi chỉ giữ giai đoạn tiền sáp nhập (N=15), các baseline đơn giản (Persistence 23,49%, ETS 23,69%, ARIMA 26,18%) đánh bại MỌI mô hình ML (Ridge 26,67%, MLP 30,92%) — cho thấy lợi thế ML chỉ xuất hiện khi có đủ độ dài chuỗi qua chuẩn hóa."),
+        ],
+    },
+    "label_uncertainty": {
+        "title": "⚖️ Lan Truyền Sai Số Nhãn Ước Lượng & Tuần Đại Diện (4 Chế Độ Huấn Luyện)",
+        "subtitle": "So sánh công bằng trên cùng tập OOF tháng đủ tổng 100%: Unweighted vs Weighted vs MC Noise vs Complete-Only",
+        "bullets": [
+            ("Biểu đồ cho biết gì?", "Đánh giá xem sai số của 10 tháng tuần đại diện và 1 tháng ước lượng (02/2026) ảnh hưởng ra sao tới sai số CV trên các tháng đủ 100%."),
+            ("Cách đọc trục & màu sắc:", "4 cột tương ứng 4 chế độ từ trái sang phải: không trọng số, trọng số nghịch phương sai, Monte Carlo nhiễu nhãn qua 10 seeds, và lọc chỉ train trên nhãn đủ 100%."),
+            ("Kết luận thực tế:", "Trọng số nghịch phương sai giúp giảm CV Complete MAPE của Ridge (15,85% → 15,00%) và SVR (36,96% → 33,64%); trong khi bỏ hẳn nhãn tuần đại diện làm đứt cỡ mẫu và tăng sai số (21,22%)."),
         ],
     },
     "xai_perm": {
-        "title": "🎯 Permutation Importance trên Mô hình Quán quân (MLPRegressor & SVR)",
-        "subtitle": "Đo mức tăng sai số MAE trên log(inc_pw) khi xáo trộn ngẫu nhiên từng đặc trưng (n_repeats = 30)",
+        "title": "🎯 Permutation Importance Tập S2 (Ridge · MLPRegressor · SVR)",
+        "subtitle": "Đo mức tăng sai số MAE trên log(inc_pw) khi xáo trộn từng biến trong 5 đặc trưng S2 (n_repeats = 30)",
         "bullets": [
-            ("Biểu đồ cho biết gì?", "Vì mô hình tốt nhất là mạng nơ-ron phi tuyến MLPRegressor (không dùng cây), Permutation Importance đo trực tiếp mức độ phụ thuộc của MLP & SVR vào từng đầu vào."),
-            ("Cách đọc trục & màu sắc:", "Thanh càng dài sang phải nghĩa là khi làm nhiễu biến đó, sai số dự báo tăng càng mạnh — biến đó càng thiết yếu với mô hình."),
-            ("Kết luận thực tế:", "MLPRegressor dựa mạnh nhất vào quán tính dịch (log_inc_lag1: 0,209), mật độ dân số chuẩn hóa (pop_density: 0,124), mưa trễ 2 tháng (rain_lag2: 0,113) và log_inc_lag2 (0,102)."),
+            ("Biểu đồ cho biết gì?", "Đo tầm quan trọng thực nghiệm dựa trên sai số ngoài mẫu giả lập của mô hình quán quân CV (Ridge Regression) cùng MLPRegressor & SVR."),
+            ("Cách đọc trục & màu sắc:", "Thanh càng dài sang phải nghĩa là xáo trộn biến đó làm sai số log(inc_pw) tăng càng mạnh."),
+            ("Kết luận thực tế:", "Quán tính dịch (log_inc_lag1, log_inc_lag2) kết hợp chu kỳ mùa (month_sin/cos) và mưa trễ 1 tháng (rain_lag1) là cấu trúc cốt lõi ổn định nhất."),
         ],
     },
     "models_3m_bar": {
-        "title": "📊 Biểu đồ cột Đối chiếu Dự báo 3 Tháng (12/2026 – 02/2027) của 6 Mô hình",
-        "subtitle": "So sánh trực quan tổng số ca dự báo hàng tháng giữa MLPRegressor, Ridge, SVR, XGBoost, RandomForest & Baseline",
+        "title": "📊 Đối chiếu Dự báo 3 Tháng (12/2026 – 02/2027) giữa 10 Mô hình",
+        "subtitle": "So sánh trực tiếp 5 Baselines (Persistence, Seasonal-Naive, ETS, ARIMA, Seasonal Mean) & 5 Mô hình ML",
         "bullets": [
-            ("Biểu đồ cho biết gì?", "Đặt cạnh nhau chiều cao cột dự báo của cả 6 thuật toán trong 3 tháng tới để kiểm tra mức độ đồng thuận xu hướng."),
-            ("Cách đọc trục & màu sắc:", "Mỗi cụm 6 cột là một tháng (12/2026 5 tuần ISO, 01/2027 và 02/2027 mỗi tháng 4 tuần ISO); số trên đầu cột là tổng ca dự báo."),
-            ("Kết luận thực tế:", "Tất cả 6 mô hình đều đồng thuận xu hướng giảm dần từ 12/2026 sang 02/2027 theo chu kỳ mùa khô; MLPRegressor và Ridge Regression cho kết quả sát nhau nhất."),
+            ("Biểu đồ cho biết gì?", "Đặt cạnh nhau chiều cao cột dự báo của cả 10 phương pháp cho 12/2026 (5w), 01/2027 (4w) và 02/2027 (4w)."),
+            ("Cách đọc trục & màu sắc:", "Các mô hình ML ngoại sinh và Seasonal-Naive/ARIMA nắm bắt xu hướng hạ nhiệt mùa khô, trong khi Persistence giữ tỷ suất ngang đỉnh 11/2026."),
+            ("Kết luận thực tế:", "Quán quân CV Ridge Regression dự báo 7.732 → 5.026 → 3.348 ca, đồng thuận xu hướng giảm với MLPRegressor và ARIMA (AICc)."),
         ],
     },
 }
 
 
 def load_experiment_v2_summary(path: Optional[Path] = None) -> Optional[Dict[str, Any]]:
-    """Nạp dữ liệu tổng hợp từ notebook 4 trụ cột (`hcmc_experiment_v2_summary.json`)."""
+    """Nạp dữ liệu tổng hợp từ MongoDB (ưu tiên) hoặc file JSON (`hcmc_experiment_v2_summary.json`)."""
+    if path is not None:
+        p = Path(path)
+        if p.exists():
+            try:
+                data = json.loads(p.read_text(encoding="utf-8"))
+                return data if isinstance(data, dict) else None
+            except Exception:
+                return None
+
+    if mongo_data_service and mongo_data_service.is_connected:
+        doc = mongo_data_service.load_json_document("hcmc_experiment_v2_summary")
+        if isinstance(doc, dict):
+            return doc
+
     target = Path(path) if path is not None else getattr(
         paths,
         "HCMC_EXPERIMENT_V2_SUMMARY_JSON",
@@ -280,14 +317,21 @@ def get_v2_kpi_snapshot(summary: Optional[Dict[str, Any]]) -> Optional[Dict[str,
         latest_err_abs = int(round(float(last.get("err_abs") or 0)))
 
     best = summary.get("best_model") or {}
+    cv_mape = best.get("cv_real_mape_pct")
+    if cv_mape is None:
+        cv_mape = best.get("combined_mape_pct") or 0.0
     return {
         "latest_cases": latest_cases,
         "latest_period": latest_period,
         "latest_is_imputed": latest_is_imputed,
         "latest_err_abs": latest_err_abs,
-        "best_model_name": str(best.get("name") or "MLPRegressor"),
-        "combined_mape_pct": float(best.get("combined_mape_pct") or 0.0),
+        "best_model_name": str(best.get("name") or "Ridge Regression"),
+        "selection_criterion": str(best.get("selection_criterion") or "CV_Real_MAPE (%)"),
+        "cv_real_mape_pct": float(cv_mape),
+        "cv_real_mape_std": float(best.get("cv_real_mape_std") or 0.0),
+        "combined_mape_pct": float(best.get("combined_mape_pct") or cv_mape),
         "holdout_mape_pct": float(best.get("holdout_mape_pct") or 0.0),
+        "holdout_mape_std": float(best.get("holdout_mape_std") or 0.0),
         "official_forecast": list(summary.get("official_forecast") or []),
         "thresholds": dict(summary.get("outbreak_alert_thresholds_inc_pw") or {}),
     }
@@ -354,10 +398,16 @@ def build_forecast_3m_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
     fc_df = pd.DataFrame(summary["official_forecast"]).sort_values(["year", "month"]).reset_index(drop=True)
     fc_df["date"] = _month_end_strs(fc_df.to_dict("records"))
 
-    obs_df = hist_df.loc[~hist_df["is_imputed"]]
-    imp_df = hist_df.loc[hist_df["is_imputed"]]
+    if "data_source" in hist_df.columns:
+        obs_df = hist_df.loc[hist_df["data_source"] == "complete"]
+        rep_df = hist_df.loc[hist_df["data_source"] == "rep_week"]
+        imp_df = hist_df.loc[hist_df["data_source"] == "imputed"]
+    else:
+        obs_df = hist_df.loc[~hist_df["is_imputed"]]
+        rep_df = hist_df.iloc[0:0]
+        imp_df = hist_df.loc[hist_df["is_imputed"]]
 
-    best_name = str((summary.get("best_model") or {}).get("name") or "MLPRegressor")
+    best_name = str((summary.get("best_model") or {}).get("name") or "Ridge Regression")
     anchor_date = str(hist_df["date"].iloc[-1])
     anchor_val = float(hist_df["cases"].iloc[-1])
     anchor_err = float(hist_df["err_abs"].iloc[-1] or 0.0)
@@ -366,6 +416,9 @@ def build_forecast_3m_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
     fc_vals = [anchor_val] + [float(v) for v in fc_df["Ca dự báo"]]
     fc_up = [anchor_val + anchor_err] + [float(v) for v in fc_df["upper"]]
     fc_lo = [max(0.0, anchor_val - anchor_err)] + [float(v) for v in fc_df["lower"]]
+    has_pi95 = "lower_95" in fc_df.columns and "upper_95" in fc_df.columns
+    fc_up95 = ([anchor_val + anchor_err] + [float(v) for v in fc_df["upper_95"]]) if has_pi95 else []
+    fc_lo95 = ([max(0.0, anchor_val - anchor_err)] + [float(v) for v in fc_df["lower_95"]]) if has_pi95 else []
 
     fig = go.Figure()
     fig.add_trace(go.Scatter(
@@ -375,19 +428,33 @@ def build_forecast_3m_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
     fig.add_trace(go.Scatter(
         x=obs_df["date"], y=obs_df["cases"], mode="markers+lines",
         line=dict(color="#0284C7", width=2.4), marker=dict(size=7, color="#0284C7"),
-        name="Số liệu thật HCDC",
+        name="Đủ tổng tháng HCDC" if not rep_df.empty else "Số liệu thật HCDC",
     ))
+    if not rep_df.empty:
+        fig.add_trace(go.Scatter(
+            x=rep_df["date"], y=rep_df["cases"], mode="markers",
+            marker=dict(size=8, color="#0D9488", symbol="square"),
+            error_y=dict(type="data", array=rep_df["err_abs"].fillna(0).tolist(), visible=True, color="#2DD4BF"),
+            name="Tuần đại diện (± sai số)",
+        ))
     fig.add_trace(go.Scatter(
         x=imp_df["date"], y=imp_df["cases"], mode="markers",
         marker=dict(size=8, color="#EA580C", symbol="diamond"),
         error_y=dict(type="data", array=imp_df["err_abs"].fillna(0).tolist(), visible=True, color="#FB923C"),
-        name="Tháng suy diễn ± sai số",
+        name="Ước lượng tích lũy ± sai số" if not rep_df.empty else "Tháng ước lượng ± sai số",
     ))
+    if has_pi95:
+        fig.add_trace(go.Scatter(
+            x=fc_dates + fc_dates[::-1], y=fc_up95 + fc_lo95[::-1],
+            fill="toself", fillcolor="rgba(22, 163, 74, 0.08)",
+            line=dict(color="rgba(255,255,255,0)"), hoverinfo="skip",
+            name=f"PI 95% thang log ({best_name})",
+        ))
     fig.add_trace(go.Scatter(
         x=fc_dates + fc_dates[::-1], y=fc_up + fc_lo[::-1],
-        fill="toself", fillcolor="rgba(22, 163, 74, 0.16)",
+        fill="toself", fillcolor="rgba(22, 163, 74, 0.22)" if has_pi95 else "rgba(22, 163, 74, 0.16)",
         line=dict(color="rgba(255,255,255,0)"), hoverinfo="skip",
-        name=f"Vùng bất định ({best_name})",
+        name=f"PI 80% thang log ({best_name})" if has_pi95 else f"Vùng bất định ({best_name})",
     ))
     fig.add_trace(go.Scatter(
         x=fc_dates, y=fc_vals, mode="lines+markers+text",
@@ -399,17 +466,19 @@ def build_forecast_3m_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
 
     comp_map = summary.get("model_comparison_forecasts") or {}
     for alt_name, alt_color in [
+        ("Persistence (Lag-1)", "#475569"),
+        ("ETS (AICc)", "#EC4899"),
+        ("ARIMA (AICc)", "#8B5CF6"),
+        ("MLPRegressor", "#0D9488"),
         ("Ridge Regression", "#0284C7"),
         ("XGBoost Regressor", "#9333EA"),
-        ("RandomForestRegressor", "#D97706"),
-        ("SVR (RBF)", "#DC2626"),
         ("Seasonal Incidence Baseline", "#F59E0B"),
     ]:
         if alt_name != best_name and alt_name in comp_map:
             alt_df = pd.DataFrame(comp_map[alt_name]).sort_values(["year", "month"])
             fig.add_trace(go.Scatter(
                 x=fc_dates, y=[anchor_val] + [float(v) for v in alt_df["Ca dự báo"]],
-                mode="lines+markers", line=dict(color=alt_color, width=1.8, dash="dot"),
+                mode="lines+markers", line=dict(color=alt_color, width=1.6, dash="dot"),
                 name=f"Đối chứng: {alt_name}",
             ))
 
@@ -444,8 +513,14 @@ def build_pop_normalization_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
         return _empty_fig("Chuẩn hóa Dân số & Tuần ISO")
 
     hist_df = pd.DataFrame(summary["historical_series_2024_2026"]).sort_values(["year", "month"]).reset_index(drop=True)
-    obs_df = hist_df.loc[~hist_df["is_imputed"]]
-    imp_df = hist_df.loc[hist_df["is_imputed"]]
+    if "data_source" in hist_df.columns:
+        obs_df = hist_df.loc[hist_df["data_source"] == "complete"]
+        rep_df = hist_df.loc[hist_df["data_source"] == "rep_week"]
+        imp_df = hist_df.loc[hist_df["data_source"] == "imputed"]
+    else:
+        obs_df = hist_df.loc[~hist_df["is_imputed"]]
+        rep_df = hist_df.iloc[0:0]
+        imp_df = hist_df.loc[hist_df["is_imputed"]]
 
     fig = make_subplots(
         rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.12,
@@ -455,12 +530,19 @@ def build_pop_normalization_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
         ),
     )
     fig.add_trace(go.Scatter(x=hist_df["date"], y=hist_df["cases"], mode="lines", line=dict(color="#94A3B8", width=1.6, dash="dot"), name="Chuỗi ca thô"), row=1, col=1)
-    fig.add_trace(go.Scatter(x=obs_df["date"], y=obs_df["cases"], mode="markers+lines", line=dict(color="#0284C7", width=2.2), marker=dict(size=7), name="Số liệu thật"), row=1, col=1)
+    fig.add_trace(go.Scatter(x=obs_df["date"], y=obs_df["cases"], mode="markers+lines", line=dict(color="#0284C7", width=2.2), marker=dict(size=7), name="Đủ tổng tháng" if not rep_df.empty else "Số liệu thật"), row=1, col=1)
+    if not rep_df.empty:
+        fig.add_trace(go.Scatter(
+            x=rep_df["date"], y=rep_df["cases"], mode="markers",
+            marker=dict(size=8, color="#0D9488", symbol="square"),
+            error_y=dict(type="data", array=rep_df["err_abs"].fillna(0).tolist(), visible=True, color="#2DD4BF"),
+            name="Tuần đại diện (± sai số)",
+        ), row=1, col=1)
     fig.add_trace(go.Scatter(
         x=imp_df["date"], y=imp_df["cases"], mode="markers",
         marker=dict(size=8, color="#EA580C", symbol="diamond"),
         error_y=dict(type="data", array=imp_df["err_abs"].fillna(0).tolist(), visible=True, color="#FB923C"),
-        name="Tháng suy diễn ± sai số",
+        name="Ước lượng tích lũy ± sai số" if not rep_df.empty else "Tháng ước lượng ± sai số",
     ), row=1, col=1)
     fig.add_trace(go.Scatter(
         x=hist_df["date"], y=hist_df["inc_pw"], mode="lines+markers",
@@ -474,28 +556,33 @@ def build_pop_normalization_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
 
 
 def build_benchmark_6models_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
-    """Biểu đồ 3: Holdout T08–T10/2026 & So sánh CV Real MAPE vs Holdout MAPE (%) của 6 mô hình."""
+    """Biểu đồ 3: Holdout khóa T08–T10/2026 & So sánh Expanding CV Real MAPE (± std) của 10 mô hình."""
     if not summary or not summary.get("benchmark_6_models") or not summary.get("holdout_detail"):
-        return _empty_fig("Đối chứng 6 mô hình")
+        return _empty_fig("Đối chứng 10 mô hình (Baselines + ML)")
 
     bench_df = pd.DataFrame(summary["benchmark_6_models"])
     ho_df = pd.DataFrame(summary["holdout_detail"])
-    best_name = str((summary.get("best_model") or {}).get("name") or "MLPRegressor")
+    best_name = str((summary.get("best_model") or {}).get("name") or "Ridge Regression")
 
     fig = make_subplots(
-        rows=1, cols=2, column_widths=[0.52, 0.48],
-        subplot_titles=("Holdout T08–T10/2026: Thực tế vs 6 Mô hình", "Sai số CV Real MAPE vs Holdout MAPE (%)"),
+        rows=1, cols=2, column_widths=[0.48, 0.52],
+        subplot_titles=("Holdout khóa T08–T10/2026 (Báo cáo 1 lần)", "CV Real MAPE (± std) vs Holdout (%)"),
     )
     fig.add_trace(go.Scatter(
         x=ho_df["Tháng/Năm"], y=ho_df["Thực tế"], mode="lines+markers",
         name="Thực tế", line=dict(color="#0F172A", width=3.2), marker=dict(size=9),
     ), row=1, col=1)
     palette = {
-        "MLPRegressor": "#0D9488",
         "Ridge Regression": "#0284C7",
-        "SVR (RBF)": "#DC2626",
+        "MLPRegressor": "#0D9488",
+        "Persistence (Lag-1)": "#475569",
+        "ETS (AICc)": "#EC4899",
+        "ARIMA (AICc)": "#8B5CF6",
+        "Seasonal-Naive (Lag-12)": "#B45309",
+        "Seasonal Mean Baseline": "#F59E0B",
         "XGBoost Regressor": "#16A34A",
         "RandomForestRegressor": "#9333EA",
+        "SVR (RBF)": "#DC2626",
         "Seasonal Incidence Baseline": "#F59E0B",
     }
     for m_name, col in palette.items():
@@ -503,49 +590,95 @@ def build_benchmark_6models_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
             fig.add_trace(go.Scatter(
                 x=ho_df["Tháng/Năm"], y=ho_df[m_name], mode="lines+markers",
                 name=m_name,
-                line=dict(color=col, width=2.6 if m_name == best_name else 1.7, dash="solid" if m_name == best_name else "dash"),
+                line=dict(color=col, width=2.8 if m_name == best_name else 1.6, dash="solid" if m_name == best_name else "dot"),
             ), row=1, col=1)
 
-    fig.add_trace(go.Bar(x=bench_df["Mô hình"], y=bench_df["CV_Real_MAPE (%)"], name="CV Real MAPE (%)", marker_color="#94A3B8"), row=1, col=2)
-    fig.add_trace(go.Bar(x=bench_df["Mô hình"], y=bench_df["Holdout_MAPE (%)"], name="Holdout MAPE (%)", marker_color="#0284C7"), row=1, col=2)
-    fig.update_layout(height=420, barmode="group", margin=dict(l=20, r=20, t=40, b=30), legend=dict(orientation="h", y=1.20))
+    cv_err = bench_df["CV_Real_MAPE_std (%)"].fillna(0).tolist() if "CV_Real_MAPE_std (%)" in bench_df.columns else None
+    ho_err = bench_df["Holdout_MAPE_std (%)"].fillna(0).tolist() if "Holdout_MAPE_std (%)" in bench_df.columns else None
+    fig.add_trace(go.Bar(
+        x=bench_df["Mô hình"], y=bench_df["CV_Real_MAPE (%)"],
+        error_y=dict(type="data", array=cv_err, visible=True) if cv_err is not None else None,
+        name="CV 1-step MAPE (%)", marker_color="#0284C7",
+    ), row=1, col=2)
+    if "CV_hstep_MAPE (%)" in bench_df.columns:
+        fig.add_trace(go.Bar(
+            x=bench_df["Mô hình"], y=bench_df["CV_hstep_MAPE (%)"],
+            name="CV h-step đệ quy (%)", marker_color="#94A3B8",
+        ), row=1, col=2)
+    fig.add_trace(go.Bar(
+        x=bench_df["Mô hình"], y=bench_df["Holdout_MAPE (%)"],
+        error_y=dict(type="data", array=ho_err, visible=True) if ho_err is not None else None,
+        name="Holdout khóa (%)", marker_color="#0D9488",
+    ), row=1, col=2)
+    fig.update_layout(height=440, barmode="group", margin=dict(l=20, r=20, t=40, b=30), legend=dict(orientation="h", y=1.22))
     return fig
 
 
 def build_ablation_4stages_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
-    """Biểu đồ 4: Ablation Study 4 tầng (S1 → S4) đo đóng góp từng nhóm đặc trưng."""
+    """Biểu đồ 4: Ablation Study thuần CV (S1 → S2 → S4) đo đóng góp từng nhóm đặc trưng."""
     if not summary or not summary.get("ablation_study"):
-        return _empty_fig("Ablation Study 4 Tầng")
+        return _empty_fig("Ablation Study Thuần CV")
 
     ab_df = pd.DataFrame(summary["ablation_study"])
-    best_name = str((summary.get("best_model") or {}).get("name") or "MLPRegressor")
-    best_col = f"{best_name} Combined_MAPE (%)"
-    if best_col not in ab_df.columns:
-        candidates = [c for c in ab_df.columns if c.endswith("Combined_MAPE (%)") and not c.startswith(("XGBoost", "TB 5"))]
-        best_col = candidates[0] if candidates else "XGBoost Combined_MAPE (%)"
+    best_name = str((summary.get("best_model") or {}).get("name") or "Ridge Regression")
+    is_cv_only = "TB 5 ML Models CV_MAPE (%)" in ab_df.columns
 
     fig = go.Figure()
-    fig.add_trace(go.Bar(
-        x=ab_df["Giai đoạn"], y=ab_df[best_col],
-        name=best_col.replace(" Combined_MAPE (%)", " Combined MAPE (%)"),
-        marker_color="#0D9488",
-        text=[f"{v:.2f}%" for v in ab_df[best_col]], textposition="outside",
-    ))
-    if "XGBoost Combined_MAPE (%)" in ab_df.columns:
+    if is_cv_only:
+        best_col = f"{best_name} CV_MAPE (%)"
+        if best_col not in ab_df.columns:
+            cands = [c for c in ab_df.columns if c.endswith("CV_MAPE (%)") and not c.startswith(("MLP", "XGBoost", "Persistence", "TB 5"))]
+            best_col = cands[0] if cands else "TB 5 ML Models CV_MAPE (%)"
         fig.add_trace(go.Bar(
-            x=ab_df["Giai đoạn"], y=ab_df["XGBoost Combined_MAPE (%)"],
-            name="XGBoost Combined MAPE (%)", marker_color="#16A34A",
-            text=[f"{v:.2f}%" for v in ab_df["XGBoost Combined_MAPE (%)"]], textposition="outside",
+            x=ab_df["Giai đoạn"], y=ab_df[best_col],
+            name=best_col, marker_color="#0284C7",
+            text=[f"{v:.2f}%" for v in ab_df[best_col]], textposition="outside",
         ))
-    if "TB 5 ML Models Combined_MAPE (%)" in ab_df.columns:
+        if "MLPRegressor CV_MAPE (%)" in ab_df.columns:
+            mlp_err = ab_df["MLPRegressor CV_std (%)"].fillna(0).tolist() if "MLPRegressor CV_std (%)" in ab_df.columns else None
+            fig.add_trace(go.Bar(
+                x=ab_df["Giai đoạn"], y=ab_df["MLPRegressor CV_MAPE (%)"],
+                error_y=dict(type="data", array=mlp_err, visible=True) if mlp_err is not None else None,
+                name="MLPRegressor CV_MAPE (%)", marker_color="#0D9488",
+                text=[f"{v:.2f}%" for v in ab_df["MLPRegressor CV_MAPE (%)"]], textposition="outside",
+            ))
         fig.add_trace(go.Bar(
-            x=ab_df["Giai đoạn"], y=ab_df["TB 5 ML Models Combined_MAPE (%)"],
-            name="TB 5 ML Models Combined MAPE (%)", marker_color="#64748B",
-            text=[f"{v:.2f}%" for v in ab_df["TB 5 ML Models Combined_MAPE (%)"]], textposition="outside",
+            x=ab_df["Giai đoạn"], y=ab_df["TB 5 ML Models CV_MAPE (%)"],
+            name="TB 5 ML Models CV_MAPE (%)", marker_color="#64748B",
+            text=[f"{v:.2f}%" for v in ab_df["TB 5 ML Models CV_MAPE (%)"]], textposition="outside",
         ))
+        if "Persistence CV_MAPE (%)" in ab_df.columns:
+            pers_ref = float(ab_df["Persistence CV_MAPE (%)"].iloc[0])
+            fig.add_hline(y=pers_ref, line_color="#475569", line_dash="dash", annotation_text=f"Persistence (Lag-1) = {pers_ref:.2f}%")
+        y_title = "CV Real MAPE (%)"
+    else:
+        best_col = f"{best_name} Combined_MAPE (%)"
+        if best_col not in ab_df.columns:
+            candidates = [c for c in ab_df.columns if c.endswith("Combined_MAPE (%)") and not c.startswith(("XGBoost", "TB 5"))]
+            best_col = candidates[0] if candidates else "XGBoost Combined_MAPE (%)"
+        fig.add_trace(go.Bar(
+            x=ab_df["Giai đoạn"], y=ab_df[best_col],
+            name=best_col.replace(" Combined_MAPE (%)", " Combined MAPE (%)"),
+            marker_color="#0D9488",
+            text=[f"{v:.2f}%" for v in ab_df[best_col]], textposition="outside",
+        ))
+        if "XGBoost Combined_MAPE (%)" in ab_df.columns:
+            fig.add_trace(go.Bar(
+                x=ab_df["Giai đoạn"], y=ab_df["XGBoost Combined_MAPE (%)"],
+                name="XGBoost Combined MAPE (%)", marker_color="#16A34A",
+                text=[f"{v:.2f}%" for v in ab_df["XGBoost Combined_MAPE (%)"]], textposition="outside",
+            ))
+        if "TB 5 ML Models Combined_MAPE (%)" in ab_df.columns:
+            fig.add_trace(go.Bar(
+                x=ab_df["Giai đoạn"], y=ab_df["TB 5 ML Models Combined_MAPE (%)"],
+                name="TB 5 ML Models Combined MAPE (%)", marker_color="#64748B",
+                text=[f"{v:.2f}%" for v in ab_df["TB 5 ML Models Combined_MAPE (%)"]], textposition="outside",
+            ))
+        y_title = "Combined MAPE (%)"
+
     fig.update_layout(
-        yaxis_title="Combined MAPE (%)", barmode="group",
-        height=420, margin=dict(l=20, r=20, t=30, b=30),
+        yaxis_title=y_title, barmode="group",
+        height=430, margin=dict(l=20, r=20, t=30, b=30),
         legend=dict(orientation="h", y=1.18),
     )
     return fig
@@ -558,10 +691,12 @@ def build_spearman_vif_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
 
     sp = summary["spearman_matrix"]
     diag_df = pd.DataFrame(summary["feature_diagnostics"]).sort_values("VIF", ascending=True)
+    n_feat = len(diag_df)
+    lbl_prefix = f"{n_feat} Đặc trưng S2" if n_feat <= 6 else f"{n_feat} Đặc trưng"
 
     fig = make_subplots(
-        rows=1, cols=2, column_widths=[0.57, 0.43],
-        subplot_titles=("Ma trận Tương quan Spearman (10 Đặc trưng + Target)", "Chỉ số Đa cộng tuyến VIF"),
+        rows=1, cols=2, column_widths=[0.55, 0.45],
+        subplot_titles=(f"Ma trận Tương quan Spearman ({lbl_prefix} + Target)", "Chỉ số Đa cộng tuyến VIF"),
     )
     vals = np.asarray(sp["values"], dtype=float)
     fig.add_trace(go.Heatmap(
@@ -673,6 +808,7 @@ def build_raw_data_audit_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
     obs_mat = audit.get("observed_matrix") or [[None] * len(years) for _ in months_num]
     fill_mat = audit.get("filled_matrix") or [[None] * len(years) for _ in months_num]
 
+    is_4tier = any(int(v) >= 2 for row in z_mat for v in row)
     cell_text: List[List[str]] = []
     hover_text: List[List[str]] = []
     for r_idx, m_num in enumerate(months_num):
@@ -682,38 +818,55 @@ def build_raw_data_audit_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
             st_v = int(z_mat[r_idx][c_idx])
             obs_v = obs_mat[r_idx][c_idx]
             fill_v = fill_mat[r_idx][c_idx]
-            if st_v == 1 and obs_v is not None:
-                val_s = _fmt_vi_int(obs_v)
+            if (is_4tier and st_v == 2) or (not is_4tier and st_v == 1 and obs_v is not None):
+                val_num = obs_v if obs_v is not None else fill_v
+                val_s = _fmt_vi_int(val_num)
                 t_row.append(val_s)
-                h_row.append(f"<b>T{m_num:02d}/{yr_str}</b><br>Trạng thái: Đủ số liệu thật HCDC<br>Số ca gốc: {val_s} ca")
+                h_row.append(f"<b>T{m_num:02d}/{yr_str}</b><br>Trạng thái: Đủ tổng tháng HCDC<br>Số ca gốc: {val_s} ca")
+            elif is_4tier and st_v == 1:
+                val_s = f"~{_fmt_vi_int(fill_v)}†" if fill_v is not None else "Đại diện"
+                t_row.append(val_s)
+                fill_full = f"{_fmt_vi_int(fill_v)} ca" if fill_v is not None else "Chưa quy đổi"
+                h_row.append(f"<b>T{m_num:02d}/{yr_str}</b><br>Trạng thái: Tuần đại diện thực đo (quy đổi tuần ISO)<br>Số ca quy đổi: {fill_full}")
             elif st_v == 0:
                 val_s = f"~{_fmt_vi_int(fill_v)}*" if fill_v is not None else "Trống"
                 t_row.append(val_s)
-                fill_full = f"{_fmt_vi_int(fill_v)} ca" if fill_v is not None else "Chưa suy diễn"
-                h_row.append(f"<b>T{m_num:02d}/{yr_str}</b><br>Trạng thái: Tháng trống (cần suy diễn)<br>Sau ràng buộc: {fill_full}")
+                fill_full = f"{_fmt_vi_int(fill_v)} ca" if fill_v is not None else "Chưa ước lượng"
+                h_row.append(f"<b>T{m_num:02d}/{yr_str}</b><br>Trạng thái: Tháng trống 0w (ước lượng mốc tích lũy)<br>Sau ràng buộc: {fill_full}")
             else:
                 t_row.append("Dự báo")
                 h_row.append(f"<b>T{m_num:02d}/{yr_str}</b><br>Trạng thái: Kỳ dự báo tương lai (12/2026)")
         cell_text.append(t_row)
         hover_text.append(h_row)
 
-    discrete_cs = [
-        [0.0, "#E2E8F0"], [0.33, "#E2E8F0"],
-        [0.33, "#FDBA74"], [0.66, "#FDBA74"],
-        [0.66, "#38BDF8"], [1.0, "#38BDF8"],
-    ]
+    if is_4tier:
+        discrete_cs = [
+            [0.0, "#E2E8F0"], [0.25, "#E2E8F0"],
+            [0.25, "#FDBA74"], [0.50, "#FDBA74"],
+            [0.50, "#5EEAD4"], [0.75, "#5EEAD4"],
+            [0.75, "#38BDF8"], [1.0, "#38BDF8"],
+        ]
+        zmax_v = 2
+        left_title = "Ma trận 35 tháng (Lam: Đủ tháng · Ngọc†: Tuần đại diện · Cam*: Ước lượng)"
+        right_title = "Cơ cấu nguồn dữ liệu & Tổng ca cả năm"
+    else:
+        discrete_cs = [
+            [0.0, "#E2E8F0"], [0.33, "#E2E8F0"],
+            [0.33, "#FDBA74"], [0.66, "#FDBA74"],
+            [0.66, "#38BDF8"], [1.0, "#38BDF8"],
+        ]
+        zmax_v = 1
+        left_title = "Ma trận 35 tháng (Xanh: Thật HCDC · Cam: Ước lượng*)"
+        right_title = "Cơ cấu tháng thật vs tháng trống & Tổng ca cả năm"
 
     fig = make_subplots(
         rows=1, cols=2, column_widths=[0.60, 0.40],
-        subplot_titles=(
-            "Ma trận 35 tháng (Xanh: Thật HCDC · Cam: Suy diễn*)",
-            "Cơ cấu tháng thật vs tháng trống & Tổng ca cả năm",
-        ),
+        subplot_titles=(left_title, right_title),
     )
     fig.add_trace(
         go.Heatmap(
             z=z_mat, x=years, y=months_lbl,
-            colorscale=discrete_cs, zmin=-1, zmax=1, showscale=False,
+            colorscale=discrete_cs, zmin=-1, zmax=zmax_v, showscale=False,
             text=cell_text, texttemplate="%{text}", textfont=dict(size=11, color="#0F172A"),
             hovertext=hover_text, hoverinfo="text",
             xgap=2, ygap=2,
@@ -724,16 +877,27 @@ def build_raw_data_audit_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
 
     ann_df = pd.DataFrame(ann)
     yr_x = [str(int(y)) for y in ann_df["year"]]
+    has_rep_col = "rep_week_months" in ann_df.columns and int(ann_df["rep_week_months"].sum()) > 0
     fig.add_trace(
         go.Bar(
-            x=yr_x, y=ann_df["observed_months"], name="Tháng đủ số liệu thật",
+            x=yr_x, y=ann_df["observed_months"],
+            name="Đủ tổng tháng HCDC" if has_rep_col else "Tháng đủ số liệu thật",
             marker_color="#0284C7", text=ann_df["observed_months"], textposition="inside",
         ),
         row=1, col=2,
     )
+    if has_rep_col:
+        fig.add_trace(
+            go.Bar(
+                x=yr_x, y=ann_df["rep_week_months"], name="Tuần đại diện",
+                marker_color="#0D9488", text=ann_df["rep_week_months"], textposition="inside",
+            ),
+            row=1, col=2,
+        )
     fig.add_trace(
         go.Bar(
-            x=yr_x, y=ann_df["missing_months"], name="Tháng trống suy diễn",
+            x=yr_x, y=ann_df["missing_months"],
+            name="Trống 0w (ước lượng)" if has_rep_col else "Tháng trống ước lượng",
             marker_color="#EA580C", text=ann_df["missing_months"], textposition="inside",
         ),
         row=1, col=2,
@@ -760,7 +924,7 @@ def build_raw_data_audit_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
 
 
 def build_mom_backtest_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
-    """Biểu đồ xử lý 2 (Pha 3A): Tốc độ % MoM theo tháng & Kiểm chứng che ẩn Backtest (N=14)."""
+    """Biểu đồ xử lý 2 (Pha 3A): Tốc độ % MoM theo tháng & Kiểm chứng che ẩn Backtest."""
     mom = (summary or {}).get("mom_seasonality") or []
     bt = (summary or {}).get("imputation_backtest_detail") or []
     if not mom or not bt:
@@ -779,7 +943,7 @@ def build_mom_backtest_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
         rows=1, cols=2, column_widths=[0.46, 0.54],
         subplot_titles=(
             "Tốc độ tăng/giảm % MoM TB theo tháng (± độ lệch chuẩn)",
-            "Kiểm chứng che ẩn Leave-One-Year-Out (N=14 tháng thật)",
+            f"Kiểm chứng che ẩn Leave-One-Year-Out (N={len(bt_df)} tháng)",
         ),
     )
     fig.add_trace(
@@ -799,17 +963,22 @@ def build_mom_backtest_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
     fig.add_trace(
         go.Scatter(
             x=bt_df["Tháng/Năm"], y=bt_df["Thực tế"], mode="lines+markers",
-            name="Số liệu thật HCDC", line=dict(color="#0284C7", width=2.8), marker=dict(size=7),
+            name="Thực tế (HCDC / Tuần đại diện)", line=dict(color="#0284C7", width=2.8), marker=dict(size=7),
         ),
         row=1, col=2,
     )
+    est_col = (
+        "Ước lượng % MoM"
+        if "Ước lượng % MoM" in bt_df.columns
+        else next((c for c in bt_df.columns if "% MoM" in str(c)), bt_df.columns[2])
+    )
     fig.add_trace(
         go.Scatter(
-            x=bt_df["Tháng/Năm"], y=bt_df["Suy diễn % MoM"], mode="lines+markers",
-            name="Suy diễn % MoM (che ẩn)", line=dict(color="#EA580C", width=2.3, dash="dash"),
+            x=bt_df["Tháng/Năm"], y=bt_df[est_col], mode="lines+markers",
+            name="Ước lượng % MoM (che ẩn)", line=dict(color="#EA580C", width=2.3, dash="dash"),
             marker=dict(size=8, symbol="diamond"),
             customdata=bt_df["APE (%)"].tolist(),
-            hovertemplate="<b>%{x}</b><br>Suy diễn: %{y:,.0f} ca<br>APE: %{customdata:.1f}%<extra></extra>",
+            hovertemplate="<b>%{x}</b><br>Ước lượng: %{y:,.0f} ca<br>APE: %{customdata:.1f}%<extra></extra>",
         ),
         row=1, col=2,
     )
@@ -832,14 +1001,21 @@ def build_mom_backtest_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
 
 
 def build_imputed_months_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
-    """Biểu đồ xử lý 3 (Pha 3B): 11 tháng trống suy diễn có ràng buộc mốc tích lũy (2024–2026)."""
+    """Biểu đồ xử lý 3 (Pha 3B): Chuẩn hóa 10 tháng tuần đại diện & 1 tháng ước lượng 02/2026."""
     imp = (summary or {}).get("imputed_months_detail") or []
     if not imp:
-        return _empty_fig("Suy diễn 11 tháng trống có ràng buộc (2024–2026)")
+        return _empty_fig("Chuẩn hóa 10 tháng tuần đại diện & 1 tháng ước lượng (2024–2026)")
 
     imp_df = pd.DataFrame(imp).sort_values(["year", "month"]).reset_index(drop=True)
     x_lbls = imp_df["Tháng/Năm"].tolist()
-    bar_colors = ["#0284C7" if str(s) == "Cũ" else "#EA580C" for s in imp_df["Địa giới"]]
+    has_type = "Loại xử lý" in imp_df.columns
+    if has_type:
+        bar_colors = [
+            "#EA580C" if "Tuần đại diện" not in str(t) else ("#0284C7" if str(d) == "Cũ" else "#0D9488")
+            for t, d in zip(imp_df["Loại xử lý"], imp_df["Địa giới"])
+        ]
+    else:
+        bar_colors = ["#0284C7" if str(s) == "Cũ" else "#EA580C" for s in imp_df["Địa giới"]]
 
     fig = go.Figure()
     fig.add_trace(
@@ -851,7 +1027,7 @@ def build_imputed_months_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
     fig.add_trace(
         go.Bar(
             x=x_lbls, y=imp_df["Số ca suy ra (Ràng buộc)"],
-            name="Sau ràng buộc mốc tích lũy (± ca)",
+            name="Quy đổi tuần đại diện / Ước lượng (± ca)" if has_type else "Sau ràng buộc mốc tích lũy (± ca)",
             marker_color=bar_colors,
             error_y=dict(type="data", array=imp_df["Sai số (± ca)"].tolist(), visible=True, color="#0F172A"),
             text=[_fmt_vi_int(v) for v in imp_df["Số ca suy ra (Ràng buộc)"]],
@@ -859,7 +1035,7 @@ def build_imputed_months_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
             customdata=list(zip(imp_df["Địa giới"], imp_df["Sai số (± %)"], imp_df["Ràng buộc / Ghi chú"])),
             hovertemplate=(
                 "<b>%{x}</b> (Địa giới %{customdata[0]})<br>"
-                "Suy diễn ràng buộc: %{y:,.0f} ca (±%{customdata[1]:.2f}%)<br>"
+                "Số ca chuẩn hóa: %{y:,.0f} ca (±%{customdata[1]:.2f}%)<br>"
                 "%{customdata[2]}<extra></extra>"
             ),
         )
@@ -876,7 +1052,7 @@ def build_imputed_months_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
 
     y_top = float((imp_df["Số ca suy ra (Ràng buộc)"] + imp_df["Sai số (± ca)"]).max())
     fig.update_layout(
-        xaxis_title="Tháng trống trong cửa sổ ML (2024–2026)",
+        xaxis_title="10 tháng tuần đại diện & 1 tháng ước lượng 02/2026 (2024–2026)" if has_type else "Tháng trống trong cửa sổ ML (2024–2026)",
         yaxis_title="Số ca mắc / tháng",
         yaxis=dict(range=[0, y_top * 1.18]),
         barmode="group", height=440, margin=dict(l=20, r=20, t=45, b=20),
@@ -898,7 +1074,7 @@ def build_station_weights_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
 
     fig = make_subplots(
         rows=1, cols=2, column_widths=[0.46, 0.54],
-        subplot_titles=("13 trạm TP.HCM cũ (Trước 1/7/2025)", "Top 15 / 28 trạm TP.HCM mới (Từ 1/7/2025)"),
+        subplot_titles=("13 trạm TP.HCM lõi (Dùng ĐỒNG NHẤT 2024–2027)", "Top 15 / 28 trạm TP.HCM mới (Đối chiếu kiểm toán)"),
     )
     fig.add_trace(
         go.Bar(
@@ -990,11 +1166,13 @@ def build_climate_gis_4pillars_fig(summary: Optional[Dict[str, Any]]) -> go.Figu
         row=2, col=1, secondary_y=True,
     )
 
+    is_cons_13 = "n_stations_used" in df.columns and df["n_stations_used"].nunique() == 1 and int(df["n_stations_used"].iloc[0]) == 13
     for r_i in (1, 2):
         fig.add_vline(x="2025-07-01", line_color="#DC2626", line_dash="dash", line_width=1.5, row=r_i, col=1)
     fig.add_annotation(
         x="2025-07-01", y=1.05, yref="paper", showarrow=False,
-        text="Sáp nhập 1/7/2025 (13 → 28 trạm)", font=dict(color="#DC2626", size=12),
+        text="Sáp nhập 1/7/2025 (Giữ ĐỒNG NHẤT 13 trạm)" if is_cons_13 else "Sáp nhập 1/7/2025 (13 → 28 trạm)",
+        font=dict(color="#DC2626", size=12),
     )
     fig.update_yaxes(title_text="Lượng mưa (mm)", row=1, col=1, secondary_y=False)
     fig.update_yaxes(title_text="inc_pw (/100k/tuần)", row=1, col=1, secondary_y=True)
@@ -1031,18 +1209,21 @@ def build_hcmc_yoy_processed_fig(summary: Optional[Dict[str, Any]]) -> go.Figure
             if m in sub.index:
                 r = sub.loc[m]
                 c_val = float(r["cases"])
-                is_imp = bool(r.get("is_imputed", False))
+                ds = str(r.get("data_source") or ("imputed" if bool(r.get("is_imputed", False)) else "complete"))
                 err_abs = r.get("err_abs")
                 inc_pw = float(r.get("inc_pw") or 0.0)
                 n_w = int(r.get("n_weeks") or 4)
                 y_vals.append(c_val)
-                symbols.append("diamond" if is_imp else "circle")
-                sizes.append(9 if is_imp else 7)
-                kind_txt = (
-                    f"Suy diễn ràng buộc (±{_fmt_vi_int(err_abs)} ca)"
-                    if is_imp and err_abs is not None and not pd.isna(err_abs)
-                    else ("Suy diễn ràng buộc" if is_imp else "Số liệu thật HCDC")
-                )
+                sym_map = {"complete": "circle", "rep_week": "square", "imputed": "diamond"}
+                symbols.append(sym_map.get(ds, "circle"))
+                sizes.append(9 if ds != "complete" else 7)
+                has_err = err_abs is not None and not pd.isna(err_abs)
+                if ds == "rep_week":
+                    kind_txt = f"Tuần đại diện (±{_fmt_vi_int(err_abs)} ca)" if has_err else "Tuần đại diện thực đo"
+                elif ds == "imputed":
+                    kind_txt = f"Ước lượng tích lũy (±{_fmt_vi_int(err_abs)} ca)" if has_err else "Ước lượng tích lũy"
+                else:
+                    kind_txt = "Đủ tổng tháng HCDC"
                 hover_texts.append(
                     f"<b>T{m:02d}/{yr}</b><br>Số ca: {_fmt_vi_int(c_val)} ca ({kind_txt})"
                     f"<br>Tỷ suất: {inc_pw:.2f}/100k dân/tuần · {n_w} tuần ISO"
@@ -1363,10 +1544,15 @@ def build_cv_oof_trajectory_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
         return _empty_fig("Quỹ đạo Expanding-Window CV Out-of-Fold")
 
     oof_df = pd.DataFrame(rows)
-    best_name = str(((summary or {}).get("best_model") or {}).get("name") or "MLPRegressor")
+    best_name = str(((summary or {}).get("best_model") or {}).get("name") or "Ridge Regression")
     palette = {
-        "MLPRegressor": "#0D9488",
         "Ridge Regression": "#0284C7",
+        "MLPRegressor": "#0D9488",
+        "Persistence (Lag-1)": "#475569",
+        "ETS (AICc)": "#EC4899",
+        "ARIMA (AICc)": "#8B5CF6",
+        "Seasonal-Naive (Lag-12)": "#B45309",
+        "Seasonal Mean Baseline": "#F59E0B",
         "SVR (RBF)": "#DC2626",
         "XGBoost Regressor": "#16A34A",
         "RandomForestRegressor": "#9333EA",
@@ -1386,31 +1572,118 @@ def build_cv_oof_trajectory_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
             fig.add_trace(
                 go.Scatter(
                     x=oof_df["Tháng/Năm"], y=oof_df[m_name], mode="lines+markers", name=m_name,
-                    line=dict(color=col, width=2.6 if m_name == best_name else 1.5, dash="solid" if m_name == best_name else "dot"),
+                    line=dict(color=col, width=2.8 if m_name == best_name else 1.4, dash="solid" if m_name == best_name else "dot"),
                 )
             )
     fig.update_layout(
         xaxis_title="Tháng kiểm chứng OOF (6 vòng mở rộng)",
         yaxis_title="Số ca mắc / tháng",
         height=440, margin=dict(l=20, r=20, t=35, b=20),
+        legend=dict(orientation="h", y=1.20),
+    )
+    return fig
+
+
+def build_merger_sensitivity_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
+    """Biểu đồ nhạy cảm Pha 5: Toàn chuỗi đồng nhất 13 trạm (N=28) vs Chỉ tiền sáp nhập <=05/2025 (N=15)."""
+    bench_rows = (summary or {}).get("benchmark_6_models") or []
+    sens = (summary or {}).get("merger_sensitivity") or {}
+    pre_rows = sens.get("table") or []
+    if not bench_rows or not pre_rows:
+        return _empty_fig("Phân tích nhạy cảm mốc sáp nhập 1/7/2025")
+
+    full_df = pd.DataFrame(bench_rows)
+    pre_df = pd.DataFrame(pre_rows)
+    m_order = full_df["Mô hình"].tolist()
+    pre_map = dict(zip(pre_df["Mô hình"], pre_df["CV_Real_MAPE (%)"]))
+    n_pre = sens.get("n_pre_merger_months", 15)
+
+    fig = go.Figure()
+    fig.add_trace(
+        go.Bar(
+            x=m_order, y=full_df["CV_Real_MAPE (%)"],
+            name="Toàn chuỗi đồng nhất 13 trạm (N=28)", marker_color="#0284C7",
+            text=[f"{float(v):.1f}%" for v in full_df["CV_Real_MAPE (%)"]], textposition="outside",
+        )
+    )
+    fig.add_trace(
+        go.Bar(
+            x=m_order, y=[pre_map.get(m, 0.0) for m in m_order],
+            name=f"Chỉ tiền sáp nhập <=05/2025 (N={n_pre})", marker_color="#EA580C",
+            text=[f"{float(pre_map.get(m, 0.0)):.1f}%" for m in m_order], textposition="outside",
+        )
+    )
+    y_top = max(float(full_df["CV_Real_MAPE (%)"].max()), max((float(v) for v in pre_map.values()), default=0.0))
+    fig.update_layout(
+        xaxis_title="Mô hình", yaxis_title="CV Real MAPE (%)",
+        yaxis=dict(range=[0, max(1.0, y_top) * 1.18]),
+        barmode="group", height=440, margin=dict(l=20, r=20, t=35, b=25),
+        legend=dict(orientation="h", y=1.18),
+    )
+    return fig
+
+
+def build_label_uncertainty_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
+    """Biểu đồ nhạy cảm Pha 5: Lan truyền sai số nhãn ước lượng/tuần đại diện (4 chế độ trên cùng OOF đủ 100%)."""
+    ls = (summary or {}).get("label_uncertainty_sensitivity") or {}
+    rows = ls.get("table") or []
+    if not rows:
+        return _empty_fig("Lan truyền sai số nhãn ước lượng & tuần đại diện")
+
+    df = pd.DataFrame(rows)
+    fig = go.Figure()
+    regimes = [
+        ("Unweighted (CV Complete MAPE %)", "Không trọng số", "#64748B"),
+        ("Inverse-Variance Weighted (CV Complete MAPE %)", "Trọng số nghịch phương sai", "#0284C7"),
+        ("MC Label-Noise (CV Complete MAPE %)", "Monte Carlo nhiễu nhãn (10 seeds)", "#0D9488"),
+        ("Complete-Months-Only Targets (CV Complete MAPE %)", "Chỉ train nhãn đủ 100%", "#EA580C"),
+    ]
+    max_v = 0.0
+    for col_nm, lbl_nm, col_hex in regimes:
+        if col_nm in df.columns:
+            max_v = max(max_v, float(df[col_nm].max()))
+            fig.add_trace(
+                go.Bar(
+                    x=df["Mô hình"], y=df[col_nm], name=lbl_nm, marker_color=col_hex,
+                    text=[f"{float(v):.1f}%" for v in df[col_nm]], textposition="outside",
+                )
+            )
+    fig.update_layout(
+        xaxis_title="Mô hình (so sánh trên cùng OOF tháng đủ tổng 100%)",
+        yaxis_title="CV Complete MAPE (%)",
+        yaxis=dict(range=[0, max(1.0, max_v) * 1.18]),
+        barmode="group", height=440, margin=dict(l=20, r=20, t=35, b=25),
         legend=dict(orientation="h", y=1.18),
     )
     return fig
 
 
 def build_xai_permutation_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
-    """Biểu đồ bổ sung Pha 5B: Permutation Importance trên MLPRegressor & SVR (RBF)."""
+    """Biểu đồ bổ sung Pha 5B: Permutation Importance trên Ridge, MLPRegressor & SVR (RBF)."""
     rows = (summary or {}).get("xai_global") or []
     if not rows:
-        return _empty_fig("Permutation Importance (MLPRegressor & SVR)")
+        return _empty_fig("Permutation Importance (Ridge · MLPRegressor · SVR)")
 
     perm_df = pd.DataFrame(rows)
     mlp_col = "MLPRegressor Perm.Imp" if "MLPRegressor Perm.Imp" in perm_df.columns else "MLP Perm.Imp"
+    has_ridge = "Ridge Perm.Imp" in perm_df.columns
     if mlp_col not in perm_df.columns or "SVR Perm.Imp" not in perm_df.columns:
-        return _empty_fig("Permutation Importance (MLPRegressor & SVR)")
+        return _empty_fig("Permutation Importance (Ridge · MLPRegressor · SVR)")
 
-    perm_df = perm_df.sort_values(mlp_col, ascending=True).reset_index(drop=True)
+    sort_col = "Ridge Perm.Imp" if has_ridge else mlp_col
+    perm_df = perm_df.sort_values(sort_col, ascending=True).reset_index(drop=True)
     fig = go.Figure()
+    x_max = 0.01
+    if has_ridge:
+        x_max = max(x_max, float(perm_df["Ridge Perm.Imp"].max()))
+        fig.add_trace(
+            go.Bar(
+                y=perm_df["Đặc trưng"], x=perm_df["Ridge Perm.Imp"], orientation="h",
+                name="Ridge Perm.Imp (ΔMAE log)", marker_color="#0284C7",
+                text=[f"{float(v):.3f}" for v in perm_df["Ridge Perm.Imp"]], textposition="outside",
+            )
+        )
+    x_max = max(x_max, float(perm_df[mlp_col].max()), float(perm_df["SVR Perm.Imp"].max()))
     fig.add_trace(
         go.Bar(
             y=perm_df["Đặc trưng"], x=perm_df[mlp_col], orientation="h",
@@ -1425,7 +1698,6 @@ def build_xai_permutation_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
             text=[f"{float(v):.3f}" for v in perm_df["SVR Perm.Imp"]], textposition="outside",
         )
     )
-    x_max = max(float(perm_df[mlp_col].max()), float(perm_df["SVR Perm.Imp"].max()))
     fig.update_layout(
         xaxis_title="Mức tăng sai số MAE trên log(inc_pw) khi xáo trộn biến",
         xaxis=dict(range=[0, x_max * 1.18]),
@@ -1436,14 +1708,19 @@ def build_xai_permutation_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
 
 
 def build_models_3m_comparison_bar_fig(summary: Optional[Dict[str, Any]]) -> go.Figure:
-    """Biểu đồ bổ sung Pha 6: Cột đối chiếu dự báo 3 tháng (12/2026–02/2027) của đủ 6 mô hình."""
+    """Biểu đồ bổ sung Pha 6: Cột đối chiếu dự báo 3 tháng (12/2026–02/2027) của 10 mô hình."""
     comp_map = (summary or {}).get("model_comparison_forecasts") or {}
     if not comp_map:
-        return _empty_fig("Đối chiếu dự báo 3 tháng giữa 6 mô hình")
+        return _empty_fig("Đối chiếu dự báo 3 tháng giữa 10 mô hình")
 
     colors = {
-        "MLPRegressor": "#0D9488",
         "Ridge Regression": "#0284C7",
+        "MLPRegressor": "#0D9488",
+        "Persistence (Lag-1)": "#475569",
+        "ETS (AICc)": "#EC4899",
+        "ARIMA (AICc)": "#8B5CF6",
+        "Seasonal-Naive (Lag-12)": "#B45309",
+        "Seasonal Mean Baseline": "#F59E0B",
         "SVR (RBF)": "#DC2626",
         "XGBoost Regressor": "#16A34A",
         "RandomForestRegressor": "#9333EA",
@@ -1466,24 +1743,24 @@ def build_models_3m_comparison_bar_fig(summary: Optional[Dict[str, Any]]) -> go.
     fig.update_layout(
         xaxis_title="Tháng dự báo",
         yaxis_title="Số ca dự báo / tháng",
-        yaxis=dict(range=[0, max(1.0, max_val) * 1.16]),
-        barmode="group", height=430, margin=dict(l=20, r=20, t=35, b=20),
-        legend=dict(orientation="h", y=1.18),
+        yaxis=dict(range=[0, max(1.0, max_val) * 1.18]),
+        barmode="group", height=450, margin=dict(l=20, r=20, t=35, b=20),
+        legend=dict(orientation="h", y=1.22),
     )
     return fig
 
 
 def get_all_chart_groups() -> List[Dict[str, Any]]:
-    """Trả về danh mục có thứ tự gồm 5 nhóm (tổng 21 sơ đồ duy nhất) theo luồng Pha 2 -> Pha 6."""
+    """Trả về danh mục có thứ tự gồm 5 nhóm (tổng 23 sơ đồ duy nhất) theo luồng Pha 2 -> Pha 6."""
     return [
         {
             "id": "pha_2_3",
             "badge": "NHÓM 1/5 · PHA 2–3",
-            "title": "Kiểm kê, Suy diễn & Chuẩn hóa Dân số",
-            "short_label": "Pha 2–3 · Kiểm kê, Suy diễn & Dân số (4)",
+            "title": "Kiểm kê, Ước lượng & Chuẩn hóa Dân số",
+            "short_label": "Pha 2–3 · Kiểm kê, Ước lượng & Dân số (4)",
             "description": (
-                "Kiểm kê 35 tháng HCDC (2024–2026), tốc độ mùa vụ % MoM & Backtest, suy diễn 11 tháng ràng buộc tích lũy "
-                "và chuẩn hóa dân số trước/sau sáp nhập 1/7/2025."
+                "Kiểm kê 35 tháng HCDC (2024–2026: 24 đủ tổng tháng + 10 tuần đại diện + 1 ước lượng 02/2026), "
+                "tốc độ mùa vụ % MoM & kiểm chứng Leave-Weeks-Out, chuẩn hóa dân số trước/sau sáp nhập 1/7/2025."
             ),
             "charts": [
                 {"chart_key": "raw_audit", "builder": build_raw_data_audit_fig},
@@ -1495,11 +1772,11 @@ def get_all_chart_groups() -> List[Dict[str, Any]]:
         {
             "id": "pha_4a",
             "badge": "NHÓM 2/5 · PHA 4A",
-            "title": "Khí hậu Đa trạm (13→28) & GIS Ngập lụt IDW",
-            "short_label": "Pha 4A · Khí hậu 28 trạm & GIS Ngập (2)",
+            "title": "Khí hậu Đồng nhất 13 Trạm & Biến Đối Chứng GIS",
+            "short_label": "Pha 4A · Khí hậu đồng nhất 13 trạm & GIS (2)",
             "description": (
-                "Phân bổ trọng số dân số mạng lưới khí tượng 13→28 trạm và chuỗi 4 trụ cột theo tháng "
-                "(Mưa · Muỗi Aedes · Ngập GIS IDW · Tỷ suất dịch)."
+                "Trọng số 13 trạm TP.HCM lõi giữ đồng nhất xuyên suốt trước/sau sáp nhập (đối chiếu kiểm toán 28 trạm) "
+                "và chuỗi khí hậu – muỗi Aedes – ngập IDW theo tháng."
             ),
             "charts": [
                 {"chart_key": "station_weights", "builder": build_station_weights_fig},
@@ -1512,8 +1789,8 @@ def get_all_chart_groups() -> List[Dict[str, Any]]:
             "title": "Khám phá Quan hệ Dịch tễ ↔ Môi trường & Dân số",
             "short_label": "Pha 4B · Quan hệ Dịch tễ ↔ Môi trường & Dân số (5)",
             "description": (
-                "5 phân tích tương quan khám phá: SXH vs Nhiệt độ/Nắng nóng, Lượng mưa theo độ trễ Lag 0–2, "
-                "Ngập lụt hậu ngập, Dân số/Mật độ 31 quận và Tương tác nội tại giữa các yếu tố."
+                "5 phân tích tương quan khám phá trên chuỗi đồng nhất 13 trạm: Nhiệt độ, Lượng mưa Lag 0–2, "
+                "Ngập lụt hậu ngập, Dân số/Mật độ 31 quận và Cộng tuyến nội tại giữa các yếu tố."
             ),
             "charts": [
                 {"chart_key": "dengue_vs_temp", "builder": build_dengue_vs_temp_fig},
@@ -1526,17 +1803,19 @@ def get_all_chart_groups() -> List[Dict[str, Any]]:
         {
             "id": "pha_4c_5",
             "badge": "NHÓM 4/5 · PHA 4C–5",
-            "title": "Chẩn đoán Đặc trưng, Đối chứng 6 Mô hình & XAI",
-            "short_label": "Pha 4C–5 · Chẩn đoán, 6 Mô hình & XAI (6)",
+            "title": "Chẩn đoán S2, Đối chứng 10 Mô hình, Nhạy cảm & XAI",
+            "short_label": "Pha 4C–5 · Chẩn đoán S2, 10 Mô hình, Nhạy cảm & XAI (8)",
             "description": (
-                "Tương quan Spearman & Đa cộng tuyến VIF, Benchmark 6 mô hình, Ablation 4 tầng, "
-                "quỹ đạo Expanding CV OOF, TreeSHAP/Beeswarm và Permutation Importance."
+                "Tương quan & VIF tập rút gọn S2 (5 biến), Benchmark 10 mô hình (5 Baselines + 5 ML · 10 seeds · Holdout khóa 1 lần), "
+                "Ablation thuần CV, Expanding CV OOF, Nhạy cảm tiền sáp nhập & Lan truyền sai số nhãn, LinearSHAP/PermImp."
             ),
             "charts": [
                 {"chart_key": "spearman_vif", "builder": build_spearman_vif_fig},
                 {"chart_key": "benchmark_6m", "builder": build_benchmark_6models_fig},
                 {"chart_key": "ablation_4", "builder": build_ablation_4stages_fig},
                 {"chart_key": "cv_oof_traj", "builder": build_cv_oof_trajectory_fig},
+                {"chart_key": "merger_sensitivity", "builder": build_merger_sensitivity_fig},
+                {"chart_key": "label_uncertainty", "builder": build_label_uncertainty_fig},
                 {"chart_key": "xai_global", "builder": build_xai_global_beeswarm_fig},
                 {"chart_key": "xai_perm", "builder": build_xai_permutation_fig},
             ],
@@ -1544,11 +1823,11 @@ def get_all_chart_groups() -> List[Dict[str, Any]]:
         {
             "id": "pha_6",
             "badge": "NHÓM 5/5 · PHA 6",
-            "title": "Diễn biến Thực tế YoY & Dự báo 3 Tháng (12/2026–02/2027)",
-            "short_label": "Pha 6 · Diễn biến YoY & Dự báo 3 tháng (4)",
+            "title": "Diễn biến Thực tế YoY & Dự báo 3 Tháng (PI Thang Log)",
+            "short_label": "Pha 6 · Diễn biến YoY & Dự báo PI thang log (4)",
             "description": (
-                "So sánh 12 tháng 2024–2026, dự báo đệ quy 3 tháng kèm vùng bất định & ngưỡng P75/P90, "
-                "đối chiếu cột 6 mô hình và giải thích cục bộ Local SHAP."
+                "So sánh 12 tháng 2024–2026, dự báo đệ quy 3 tháng kèm khoảng PI 80%/95% thang log & cảnh báo tham khảo P75/P90, "
+                "đối chiếu 10 mô hình và giải thích cục bộ Local SHAP."
             ),
             "charts": [
                 {"chart_key": "yoy", "builder": build_hcmc_yoy_processed_fig},
@@ -1561,7 +1840,7 @@ def get_all_chart_groups() -> List[Dict[str, Any]]:
 
 
 def get_all_chart_specs() -> List[Dict[str, Any]]:
-    """Trải phẳng danh mục 5 nhóm thành danh sách thứ tự 21 sơ đồ từ 1 đến 21."""
+    """Trải phẳng danh mục 5 nhóm thành danh sách thứ tự 23 sơ đồ từ 1 đến 23."""
     specs: List[Dict[str, Any]] = []
     idx = 1
     for group in get_all_chart_groups():

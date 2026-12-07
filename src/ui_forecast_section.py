@@ -1,12 +1,12 @@
 """
 ui_forecast_section.py
 ======================
-Section 3: Tổng hợp 21 Sơ đồ & Dự báo dịch sốt xuất huyết (4 Trụ cột HCDC + Dân số + Khí hậu 28 trạm + GIS):
+Section 3: Tổng hợp 23 Sơ đồ & Dự báo dịch sốt xuất huyết (HCDC + Dân số + Khí hậu đồng nhất 13 trạm + GIS):
 - 6 chế độ trực quan:
-  1. Tổng hợp Tất cả Sơ đồ (21) — Chế độ mặc định gom toàn bộ 21 sơ đồ từ Pha 2 → Pha 6 theo 5 nhóm (chỉ sơ đồ + giải thích (!))
-  2. Dự báo 12/2026 – 02/2027 (Chuỗi HCDC + Vùng bất định + Ngưỡng P75/P90 + Local SHAP + Đối chiếu 6 mô hình + Top 5 quận)
-  3. Xử lý dữ liệu Pha 2–4 (Chỉ sơ đồ: Kiểm kê 35 tháng HCDC (2024–2026), % MoM & Backtest, Suy diễn 11 tháng, Chuẩn hóa dân số, Trọng số 13→28 trạm, Chuỗi 4 trụ cột & 5 phân tích EDA)
-  4. Đánh giá Mô hình & XAI (Benchmark 6 mô hình, Ablation 4 tầng, Expanding CV OOF, Spearman/VIF, TreeSHAP/Beeswarm & Permutation Importance)
+  1. Tổng hợp Tất cả Sơ đồ (23) — Chế độ mặc định gom toàn bộ 23 sơ đồ từ Pha 2 → Pha 6 theo 5 nhóm (chỉ sơ đồ + giải thích (!))
+  2. Dự báo 12/2026 – 02/2027 (Chuỗi HCDC + PI 80%/95% thang log + Ngưỡng P75/P90 + Local SHAP + Đối chiếu 10 mô hình + Top 5 quận)
+  3. Xử lý dữ liệu Pha 2–4 (Chỉ sơ đồ: Kiểm kê 35 tháng HCDC (2024–2026), % MoM & Backtest, 10 tháng tuần đại diện + 1 ước lượng (02/2026), Chuẩn hóa dân số, Khí hậu đồng nhất 13 trạm, Chuỗi môi trường & 5 phân tích EDA)
+  4. Đánh giá Mô hình & XAI (Benchmark 10 mô hình Baselines+ML, Ablation thuần CV, Expanding CV OOF, Nhạy cảm sáp nhập & sai số nhãn, Spearman/VIF S2, LinearSHAP/PermImp)
   5. Số ca thực tế (2024–2026) & Đối chiếu Khí tượng – GIS
   6. Phân tích Dịch tễ (Chuyên gia Gemini)
 - Mọi sơ đồ đều có ký hiệu `!` khoanh tròn bật hộp giải thích chi tiết ngay tại chỗ.
@@ -66,7 +66,7 @@ def render_forecast_and_comparison_section(
         kaf_layout.render_section_header(
             "3",
             "Tổng hợp Sơ đồ & Dự báo 4 Trụ cột Dịch tễ",
-            "Tổng hợp đầy đủ 21 sơ đồ tương tác (Pha 2 → Pha 6: HCDC · Dân số · Khí hậu 28 trạm · GIS Ngập lụt · EDA · 6 Mô hình · XAI/SHAP) & phân tích chuyên gia dịch tễ Gemini.",
+            "Tổng hợp đầy đủ 23 sơ đồ tương tác (Pha 2 → Pha 6: HCDC · Dân số · Khí hậu đồng nhất 13 trạm · GIS Ngập lụt · EDA · 10 Mô hình · Nhạy cảm · XAI/SHAP) & phân tích chuyên gia dịch tễ Gemini.",
             anchor="sec-du-bao-head",
         )
 
@@ -76,7 +76,7 @@ def render_forecast_and_comparison_section(
         r1_1, r1_2, r1_3 = st.columns(3, gap="small")
         with r1_1:
             if st.button(
-                "🗂️ Tổng hợp Tất cả Sơ đồ (21)",
+                "🗂️ Tổng hợp Tất cả Sơ đồ (23)",
                 key="fc_mode_all_charts",
                 type="primary" if cur_mode == "all_charts" else "secondary",
                 use_container_width=True,
@@ -165,9 +165,11 @@ def _render_3month_kpis(
             hi_s = _fmt_int(fc.get("upper"))
             diff_s = str(fc.get("So với T11/2026") or "")
             tier_s = str(fc.get("Cảnh báo dịch") or "Trung bình")
+            near_flag = bool(fc.get("near_threshold"))
+            tier_disp = f"{tier_s} (tham khảo — gần ngưỡng)" if near_flag else tier_s
             note_str = (
                 f"{diff_s} so với T11/2026 · {inc_pw:.2f}/100k/tuần · "
-                f"Khoảng [{lo_s}–{hi_s}] · {tier_s}"
+                f"PI 80% log [{lo_s}–{hi_s}] · {tier_disp}"
             )
             is_high = tier_s.startswith(("Cao", "Rất cao"))
             cards_data.append((f"Dự báo {m_lbl}", val_str, note_str, is_high))
@@ -187,16 +189,19 @@ def _render_3month_kpis(
         st.markdown("".join(html_cards), unsafe_allow_html=True)
 
         thr = v2_snap.get("thresholds") or {}
-        q75 = float(thr.get("q75_high") or 10.56)
-        thr_h_4w = _fmt_int(thr.get("equiv_4w_cases_2027_high") or 6273)
+        q75 = float(thr.get("q75_high") or 9.90)
+        thr_h_4w = _fmt_int(thr.get("equiv_4w_cases_2027_high") or 5881)
+        cv_mape = float(v2_snap.get("cv_real_mape_pct", v2_snap.get("combined_mape_pct", 0.0)))
+        cv_std = float(v2_snap.get("cv_real_mape_std", 0.0))
+        cv_txt = f"Expanding CV MAPE: {cv_mape:.2f}%" + (f" (±{cv_std:.2f}%)" if cv_std > 0 else "")
         banner_html = (
             '<div class="dw-v2-banner">'
-            f'<span class="dw-v2-chip dw-v2-chip--accent">🏆 Mô hình tốt nhất: {_esc(v2_snap["best_model_name"])}</span>'
-            f'<span class="dw-v2-chip">Combined MAPE: {v2_snap["combined_mape_pct"]:.2f}%</span>'
-            f'<span class="dw-v2-chip">Holdout T08–T10/2026 MAPE: {v2_snap["holdout_mape_pct"]:.2f}%</span>'
-            '<span class="dw-v2-chip">🌦️ Khí hậu 13→28 trạm</span>'
-            '<span class="dw-v2-chip">🌊 GIS 20 vùng ngập IDW</span>'
-            f'<span class="dw-v2-chip">⚠️ Ngưỡng Cao P75: {q75:.2f}/100k (≈{thr_h_4w} ca/4w)</span>'
+            f'<span class="dw-v2-chip dw-v2-chip--accent">🏆 Chọn theo CV: {_esc(v2_snap["best_model_name"])}</span>'
+            f'<span class="dw-v2-chip">{cv_txt}</span>'
+            f'<span class="dw-v2-chip">🔒 Holdout khóa T08–T10/2026: {v2_snap["holdout_mape_pct"]:.2f}%</span>'
+            '<span class="dw-v2-chip">🌦️ Khí hậu đồng nhất 13 trạm</span>'
+            '<span class="dw-v2-chip">📐 Đặc trưng rút gọn S2 (5 biến)</span>'
+            f'<span class="dw-v2-chip">⚠️ Ngưỡng tham khảo P75: {q75:.2f}/100k (≈{thr_h_4w} ca/4w)</span>'
             "</div>"
         )
         st.markdown(banner_html, unsafe_allow_html=True)
@@ -260,6 +265,20 @@ def _render_forecast_main_view(
     experiment_summary: Optional[Dict[str, Any]] = None,
 ) -> None:
     if experiment_summary and experiment_summary.get("official_forecast"):
+        _sig = experiment_summary.get("model_significance") or {}
+        if _sig.get("verdict_text"):
+            _comps = {c.get("subset"): c for c in (_sig.get("comparisons") or [])}
+            _c_all, _c_real = _comps.get("complete") or {}, _comps.get("real") or {}
+            _fmt_ci = lambda c: (
+                f"{c.get('mean_diff_ape_pp', 0):+.1f} điểm % (CI95 {c['ci95_diff_ape_pp'][0]:+.1f} … {c['ci95_diff_ape_pp'][1]:+.1f})"
+                if c.get("ci95_diff_ape_pp") else "n/a"
+            )
+            st.warning(
+                f"**Kết luận trung thực:** {_sig['verdict_text']} "
+                f"Chênh lệch APE ({_sig.get('candidate')} − {_sig.get('reference')}): tháng đủ 100% (n={_c_all.get('n_months')}) "
+                f"{_fmt_ci(_c_all)}; tháng thật gồm tuần đại diện (n={_c_real.get('n_months')}) {_fmt_ci(_c_real)}. "
+                f"Dự báo bên dưới chỉ là phương án tham khảo; Persistence là mốc tham chiếu bắt buộc."
+            )
         with st.container(border=True):
             _render_chart_header("forecast_3m")
             fig_fc = ui.style_fig(experiment_v2_service.build_forecast_3m_fig(experiment_summary))
@@ -398,7 +417,7 @@ def _render_chart_card_list(experiment_summary: Dict[str, Any], specs: list) -> 
 
 
 def _render_all_charts_hub_view(experiment_summary: Optional[Dict[str, Any]]) -> None:
-    """Render all 21 notebook Plotly charts in one consolidated, pipeline-ordered view (charts + (!) headers only)."""
+    """Render all 23 notebook Plotly charts in one consolidated, pipeline-ordered view (charts + (!) headers only)."""
     if not experiment_summary:
         st.info("Chưa tìm thấy dữ liệu tổng hợp `data/processed/hcmc_experiment_v2_summary.json`.")
         return
@@ -419,7 +438,7 @@ def _render_all_charts_hub_view(experiment_summary: Optional[Dict[str, Any]]) ->
             f'<span class="dw-v2-chip dw-v2-chip--accent">🗂️ Tổng hợp {total_charts} sơ đồ tương tác</span>'
             f'<span class="dw-v2-chip">📊 {len(groups)} nhóm · Pha 2 → Pha 6</span>'
             '<span class="dw-v2-chip">ℹ️ Chỉ hiển thị sơ đồ + giải thích (!)</span>'
-            '<span class="dw-v2-chip">📓 Nguồn: xgboost_dengue_experiment.ipynb</span>'
+            '<span class="dw-v2-chip">📓 Nguồn: hcmc_dengue_forecasting_benchmark.ipynb</span>'
             "</div>"
         ),
         unsafe_allow_html=True,
@@ -497,8 +516,8 @@ def _render_data_processing_v2_view(experiment_summary: Optional[Dict[str, Any]]
         return
 
     tab_p23, tab_p4a, tab_eda = st.tabs([
-        "📋 Kiểm kê, Suy diễn & Dân số (Pha 2–3)",
-        "🌦️ Khí hậu 28 trạm & GIS Ngập (Pha 4A)",
+        "📋 Kiểm kê, Ước lượng & Dân số (Pha 2–3)",
+        "🌦️ Khí hậu đồng nhất 13 trạm & GIS Ngập (Pha 4A)",
         "🔗 Quan hệ Nhiệt độ · Mưa · Ngập · Dân số (EDA)",
     ])
     with tab_p23:
@@ -546,7 +565,7 @@ def _render_analytics_v2_view(experiment_summary: Optional[Dict[str, Any]]) -> N
             st.plotly_chart(fig_bench, use_container_width=True, key="v2_chart_bench_6m")
             bench_rows = experiment_summary.get("benchmark_6_models") or []
             if bench_rows:
-                with st.expander("📋 Xem bảng xếp hạng chi tiết 6 mô hình", expanded=False):
+                with st.expander("📋 Xem bảng xếp hạng chi tiết 10 mô hình (5 Baselines + 5 ML)", expanded=False):
                     st.dataframe(pd.DataFrame(bench_rows), use_container_width=True, hide_index=True)
 
     with c2:
@@ -556,7 +575,7 @@ def _render_analytics_v2_view(experiment_summary: Optional[Dict[str, Any]]) -> N
             st.plotly_chart(fig_ab, use_container_width=True, key="v2_chart_ablation_4")
             ab_rows = experiment_summary.get("ablation_study") or []
             if ab_rows:
-                with st.expander("📋 Xem bảng số liệu Ablation 4 tầng", expanded=False):
+                with st.expander("📋 Xem bảng số liệu Ablation thuần CV (S1→S4)", expanded=False):
                     st.dataframe(pd.DataFrame(ab_rows), use_container_width=True, hide_index=True)
 
     with st.container(border=True):
@@ -581,6 +600,27 @@ def _render_analytics_v2_view(experiment_summary: Optional[Dict[str, Any]]) -> N
         if xai_rows:
             with st.expander("📋 Xem bảng XAI toàn cục (TreeSHAP · LinearSHAP · Permutation Importance)", expanded=False):
                 st.dataframe(pd.DataFrame(xai_rows), use_container_width=True, hide_index=True)
+
+    sens_c1, sens_c2 = st.columns(2, gap="large")
+    with sens_c1:
+        with st.container(border=True):
+            _render_chart_header("merger_sensitivity")
+            fig_ms = ui.style_fig(experiment_v2_service.build_merger_sensitivity_fig(experiment_summary))
+            st.plotly_chart(fig_ms, use_container_width=True, key="v2_chart_merger_sensitivity")
+            ms_rows = (experiment_summary.get("merger_sensitivity") or {}).get("table") or []
+            if ms_rows:
+                with st.expander("📋 Xem bảng nhạy cảm tiền sáp nhập (<= 05/2025)", expanded=False):
+                    st.dataframe(pd.DataFrame(ms_rows), use_container_width=True, hide_index=True)
+
+    with sens_c2:
+        with st.container(border=True):
+            _render_chart_header("label_uncertainty")
+            fig_lu = ui.style_fig(experiment_v2_service.build_label_uncertainty_fig(experiment_summary))
+            st.plotly_chart(fig_lu, use_container_width=True, key="v2_chart_label_uncertainty")
+            lu_rows = (experiment_summary.get("label_uncertainty_sensitivity") or {}).get("table") or []
+            if lu_rows:
+                with st.expander("📋 Xem bảng lan truyền sai số nhãn (4 chế độ)", expanded=False):
+                    st.dataframe(pd.DataFrame(lu_rows), use_container_width=True, hide_index=True)
 
     with st.container(border=True):
         _render_chart_header("xai_perm")
@@ -610,7 +650,7 @@ def _render_actual_yoy_view(
         with st.container(border=True):
             _render_chart_header(
                 "weather_compare",
-                override_title="🌦️ Đối chiếu Khí hậu Đa trạm (13→28 trạm) · Aedes · Ngập GIS & Tỷ suất dịch — TP. Hồ Chí Minh",
+                override_title="🌦️ Đối chiếu Khí hậu Đồng nhất 13 trạm (kiểm toán 13 vs 28 trạm) · Aedes · Ngập GIS & Tỷ suất dịch — TP. Hồ Chí Minh",
             )
             fig_wx_v2 = ui.style_fig(experiment_v2_service.build_climate_gis_4pillars_fig(experiment_summary))
             st.plotly_chart(fig_wx_v2, use_container_width=True, key="v2_chart_weather_compare_hcmc_v2")
@@ -712,7 +752,7 @@ def _render_epi_expert_analysis_view(
 
         with p_c3:
             if st.button("📊 Mẫu 3: Nạp số liệu HCDC TP.HCM hiện tại", key="epi_preset_hcmc", use_container_width=True):
-                cur_hcm = 8584
+                cur_hcm = 8919
                 prev_hcm = 8558
                 period_lbl = "Tháng 11/2026"
                 top_d_str = "Bình Thạnh, Gò Vấp, Thủ Đức, Quận 12, Phú Nhuận"
@@ -725,12 +765,12 @@ def _render_epi_expert_analysis_view(
                     )
                     if len(h_rows) >= 2:
                         last_r, prev_r = h_rows[-1], h_rows[-2]
-                        cur_hcm = int(round(float(last_r.get("cases") or 8584)))
+                        cur_hcm = int(round(float(last_r.get("cases") or 8919)))
                         prev_hcm = int(round(float(prev_r.get("cases") or 8558)))
                         period_lbl = f"Tháng {int(last_r.get('month', 11)):02d}/{int(last_r.get('year', 2026))}"
                         extra_note = (
-                            f"Tỷ suất inc_pw kỳ gần nhất đạt {float(last_r.get('inc_pw') or 14.71):.2f}/100k/tuần "
-                            f"(T{int(last_r.get('month', 11)):02d} ước tính 3/4 tuần thật + W48). "
+                            f"Tỷ suất inc_pw kỳ gần nhất đạt {float(last_r.get('inc_pw') or 15.28):.2f}/100k/tuần "
+                            f"(T{int(last_r.get('month', 11)):02d} quy đổi từ 3/4 tuần đại diện thực đo W45–W47 = 6.689 ca). "
                             f"Tháng trước ({int(prev_r.get('month', 10)):02d}/{int(prev_r.get('year', 2026))}) đạt {prev_hcm:,} ca "
                             f"({float(prev_r.get('inc_pw') or 11.73):.2f}/100k/tuần)."
                         )
@@ -821,7 +861,7 @@ def _render_epi_expert_analysis_view(
             f_r6_1, f_r6_2 = st.columns(2, gap="medium")
             with f_r6_1:
                 epi_use_nb = st.checkbox(
-                    "📓 Đối chiếu dữ liệu nền 4 trụ cột TP.HCM (xgboost_dengue_experiment.ipynb)",
+                    "📓 Đối chiếu dữ liệu nền 4 trụ cột TP.HCM (hcmc_dengue_forecasting_benchmark.ipynb)",
                     key="epi_use_nb",
                 )
             with f_r6_2:
@@ -1119,7 +1159,7 @@ def _render_ai_insight_pair(
             st.markdown(
                 (
                     '<div class="dw-ai-meta-row">'
-                    '<span class="dw-v2-chip">📓 xgboost_dengue_experiment.ipynb</span>'
+                    '<span class="dw-v2-chip">📓 hcmc_dengue_forecasting_benchmark.ipynb</span>'
                     f'<span class="{search_chip_cls}">🔎 {_esc(search_lbl)}</span>'
                     f'<span class="dw-v2-chip">⚠️ {_esc(risk_lbl)}</span>'
                     "</div>"
@@ -1143,7 +1183,7 @@ def _render_ai_insight_pair(
                 st.caption(f"Nguồn phân tích: {src_name}")
 
             with st.expander("📊 Xem chi tiết dữ liệu Notebook, đối chiếu Search Engine & nguồn tin", expanded=False):
-                st.markdown("**1. Điểm định lượng từ `xgboost_dengue_experiment.ipynb`**")
+                st.markdown("**1. Điểm định lượng từ `hcmc_dengue_forecasting_benchmark.ipynb`**")
                 highlights = eval_data.get("notebook_data_highlights") or []
                 for h_item in highlights:
                     st.markdown(f"- {h_item}")
@@ -1185,7 +1225,7 @@ def _render_ai_insight_pair(
                 type="primary",
                 use_container_width=True,
             ):
-                with st.spinner("🔍 Đang phân tích xgboost_dengue_experiment.ipynb & đối chiếu Search Engine cho TP.HCM..."):
+                with st.spinner("🔍 Đang phân tích hcmc_dengue_forecasting_benchmark.ipynb & đối chiếu Search Engine cho TP.HCM..."):
                     try:
                         fresh_eval = ai_prediction_service.analyze_hcmc_dengue_with_notebook_and_search(
                             "TP. Hồ Chí Minh",

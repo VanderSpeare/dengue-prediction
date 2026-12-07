@@ -2,7 +2,7 @@
 ai_prediction_service.py — AI-Powered Dengue Evaluation & Expert Epidemiology Analysis
 ======================================================================================
 Tích hợp Google Gemini AI API từ .env để:
-1. Phân tích dữ liệu định lượng từ `notebooks/xgboost_dengue_experiment.ipynb` và tra cứu Search Engine
+1. Phân tích dữ liệu định lượng từ `notebooks/hcmc_dengue_forecasting_benchmark.ipynb` và tra cứu Search Engine
    để đưa ra đánh giá khách quan về tình hình dịch Sốt xuất huyết tại TP.HCM.
 2. Đóng vai Chuyên gia Cao cấp về Dịch tễ học phân tích hồ sơ, số liệu giám sát và báo cáo thực địa
    do người dùng / cán bộ y tế gửi vào (tính chỉ số dịch tễ, cảnh báo dấu hiệu đỏ, lập kế hoạch ứng phó).
@@ -85,6 +85,7 @@ _TARGET_NOTEBOOK_CELL_IDS = (
     "p4-eda-relationships",
     "p4-diagnostics",
     "p5-benchmark-ablation",
+    "p5-sensitivity",
     "p5-xai-shap",
     "p6-forecast-alert-export",
 )
@@ -114,14 +115,8 @@ def load_cached_existing_prediction() -> Optional[Dict[str, Any]]:
 
 
 def save_cached_existing_prediction(data: Dict[str, Any]) -> None:
-    """Lưu kết quả đánh giá AI vào MongoDB và file JSON cục bộ."""
-    try:
-        paths.PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
-        with open(CACHE_FILE, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
-    except Exception as e:
-        logger.warning(f"Lỗi lưu file cache AI: {e}")
-
+    """Lưu kết quả đánh giá AI vào MongoDB (và file JSON cục bộ nếu bật cache local hoặc mất kết nối)."""
+    mongo_ok = False
     if mongo_data_service and mongo_data_service.is_connected:
         try:
             coll = mongo_data_service.db["ai_evaluation_cache"]
@@ -130,9 +125,18 @@ def save_cached_existing_prediction(data: Dict[str, Any]) -> None:
                 {"key": "existing_data_eval", "data": data, "updated_at": datetime.now().isoformat()},
                 upsert=True
             )
+            mongo_ok = True
             logger.info("Đã lưu kết quả đánh giá AI vào MongoDB collection 'ai_evaluation_cache'.")
         except Exception as e:
             logger.warning(f"Lỗi lưu MongoDB cache AI: {e}")
+
+    if not mongo_ok or getattr(mongo_data_service, "write_local_cache", False):
+        try:
+            paths.PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
+            with open(CACHE_FILE, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=2)
+        except Exception as e:
+            logger.warning(f"Lỗi lưu file cache AI: {e}")
 
 
 def _get_gemini_client():
@@ -269,16 +273,19 @@ def get_current_dengue_weather_context(province: str = "TP. Hồ Chí Minh") -> 
     # 3. Partial month metadata (nếu tháng gần nhất chưa đủ ngày)
     partial_info = None
     partial_path = paths.PROCESSED_DIR / "partial_months.json"
-    if partial_path.exists():
+    plist = None
+    if mongo_data_service and mongo_data_service.is_connected:
+        plist = mongo_data_service.load_json_document("partial_months", partial_path)
+    elif partial_path.exists():
         try:
             plist = json.loads(partial_path.read_text(encoding="utf-8"))
-            if isinstance(plist, list):
-                for item in plist:
-                    if isinstance(item, dict) and "Hồ Chí Minh" in str(item.get("province", "")):
-                        partial_info = item
-                        break
         except Exception:
-            pass
+            plist = None
+    if isinstance(plist, list):
+        for item in plist:
+            if isinstance(item, dict) and "Hồ Chí Minh" in str(item.get("province", "")):
+                partial_info = item
+                break
 
     # 4. XGBoost predictions
     preds_df = pd.DataFrame()
@@ -401,12 +408,12 @@ def load_xgboost_experiment_context(
 ) -> Dict[str, Any]:
     """
     Trích xuất ngữ cảnh định lượng & kết quả thực thi trực tiếp từ
-    `notebooks/xgboost_dengue_experiment.ipynb` và `hcmc_experiment_v2_summary.json`.
+    `notebooks/hcmc_dengue_forecasting_benchmark.ipynb` và `hcmc_experiment_v2_summary.json`.
     """
     nb_path = Path(notebook_path) if notebook_path else getattr(
         paths,
-        "XGBOOST_EXPERIMENT_NOTEBOOK",
-        _ROOT / "notebooks" / "xgboost_dengue_experiment.ipynb",
+        "DENGUE_EXPERIMENT_NOTEBOOK",
+        _ROOT / "notebooks" / "hcmc_dengue_forecasting_benchmark.ipynb",
     )
 
     notebook_metadata: Dict[str, Any] = {
@@ -514,10 +521,19 @@ def load_xgboost_experiment_context(
     benchmark_compact = [
         {
             "Mô hình": r.get("Mô hình"),
+            "Loại": r.get("Loại"),
             "CV_Real_MAPE (%)": r.get("CV_Real_MAPE (%)"),
+            "CV_Real_MAPE_std (%)": r.get("CV_Real_MAPE_std (%)"),
+            "CV_hstep_MAPE (%)": r.get("CV_hstep_MAPE (%)"),
+            "CV_Complete_MAPE (%)": r.get("CV_Complete_MAPE (%)"),
             "CV_Real_R2": r.get("CV_Real_R2"),
             "Holdout_MAPE (%)": r.get("Holdout_MAPE (%)"),
-            "Combined_MAPE (%)": r.get("Combined_MAPE (%)"),
+            "Holdout_MAPE_std (%)": r.get("Holdout_MAPE_std (%)"),
+            "Combined_MAPE (%)": (
+                r.get("Combined_MAPE (%)")
+                if r.get("Combined_MAPE (%)") is not None
+                else r.get("CV_Real_MAPE (%)")
+            ),
         }
         for r in (summary.get("benchmark_6_models") or [])
     ]
@@ -565,11 +581,29 @@ def load_xgboost_experiment_context(
             all_decreasing = False
             break
 
+    bench_type_map = {
+        str(r.get("Mô hình")): str(r.get("Loại") or "")
+        for r in (summary.get("benchmark_6_models") or [])
+    }
+    ml_comp_items = [
+        (m_name, rows)
+        for m_name, rows in comp_map.items()
+        if bench_type_map.get(str(m_name), "ML") != "Baseline"
+    ]
+    all_ml_models_decreasing = bool(ml_comp_items)
+    for _, rows in ml_comp_items:
+        seq = [float(r.get("Ca dự báo") or 0.0) for r in (rows or [])]
+        if len(seq) >= 2 and not (all(seq[i] >= seq[i + 1] for i in range(len(seq) - 1)) and seq[0] > seq[-1]):
+            all_ml_models_decreasing = False
+            break
+
     return {
         "notebook_metadata": notebook_metadata,
         "notebook_stdout_sections": notebook_stdout_sections,
         "summary_generated_at": summary.get("generated_at"),
         "methodology": summary.get("methodology") or {},
+        "selection_protocol": summary.get("selection_protocol") or {},
+        "climate_13_vs_28_audit": summary.get("climate_13_vs_28_audit") or {},
         "annual_audit": (summary.get("raw_data_audit") or {}).get("annual_summary") or [],
         "population_merger": summary.get("population_merger_summary") or {},
         "imputation_backtest": summary.get("imputation_backtest") or {},
@@ -579,6 +613,10 @@ def load_xgboost_experiment_context(
         "best_model": summary.get("best_model") or {},
         "benchmark_6_models": benchmark_compact,
         "ablation_study": summary.get("ablation_study") or [],
+        "merger_sensitivity": summary.get("merger_sensitivity") or {},
+        "label_uncertainty_sensitivity": summary.get("label_uncertainty_sensitivity") or {},
+        "model_significance": summary.get("model_significance") or {},
+        "prediction_interval_meta": summary.get("prediction_interval_meta") or {},
         "top_vif_features": top_vif_features,
         "eda_correlations": eda_rel.get("correlations") or {},
         "flood_tier_lag_summary": eda_rel.get("flood_tier_lag_summary") or [],
@@ -589,6 +627,7 @@ def load_xgboost_experiment_context(
         "official_forecast": official_forecast,
         "model_comparison_ranges": {
             "all_models_decreasing": all_decreasing,
+            "all_ml_models_decreasing": all_ml_models_decreasing,
             "by_month": by_month_ranges,
         },
     }
@@ -899,16 +938,8 @@ def load_cached_notebook_assessment(
 
 
 def save_cached_notebook_assessment(data: Dict[str, Any]) -> None:
-    """Persist notebook+search AI assessment to local JSON cache and MongoDB."""
-    try:
-        NOTEBOOK_SEARCH_CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
-        NOTEBOOK_SEARCH_CACHE_FILE.write_text(
-            json.dumps(data, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
-    except Exception as exc:
-        logger.warning(f"Lỗi lưu cache notebook+search AI: {exc}")
-
+    """Persist notebook+search AI assessment to MongoDB (and local JSON cache only if needed)."""
+    mongo_ok = False
     if mongo_data_service and mongo_data_service.is_connected:
         try:
             coll = mongo_data_service.db["ai_evaluation_cache"]
@@ -917,8 +948,19 @@ def save_cached_notebook_assessment(data: Dict[str, Any]) -> None:
                 {"key": NOTEBOOK_SEARCH_MONGO_KEY, "data": data, "updated_at": datetime.now().isoformat()},
                 upsert=True,
             )
+            mongo_ok = True
         except Exception as exc:
             logger.warning(f"Lỗi lưu MongoDB cache notebook+search AI: {exc}")
+
+    if not mongo_ok or getattr(mongo_data_service, "write_local_cache", False):
+        try:
+            NOTEBOOK_SEARCH_CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+            NOTEBOOK_SEARCH_CACHE_FILE.write_text(
+                json.dumps(data, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+        except Exception as exc:
+            logger.warning(f"Lỗi lưu cache notebook+search AI: {exc}")
 
 
 def build_notebook_baseline_insight(
@@ -927,7 +969,7 @@ def build_notebook_baseline_insight(
     search_payload: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
-    Xây dựng đánh giá khách quan chuẩn hóa trực tiếp từ dữ liệu `xgboost_dengue_experiment.ipynb`
+    Xây dựng đánh giá khách quan chuẩn hóa trực tiếp từ dữ liệu `hcmc_dengue_forecasting_benchmark.ipynb`
     và tin tức Search Engine (nếu có), dùng làm nền mặc định và fallback ngoại tuyến.
     """
     nb_ctx = load_xgboost_experiment_context(
@@ -942,26 +984,32 @@ def build_notebook_baseline_insight(
     latest = nb_ctx.get("latest_month_snapshot") or {}
     latest_m = int(latest.get("month") or 11)
     latest_y = int(latest.get("year") or 2026)
-    latest_cases = float(latest.get("cases") or 8584.2)
-    latest_inc = float(latest.get("inc_pw") or 14.71)
-    latest_err = float(latest.get("err_abs") or 1003.4)
+    latest_cases = float(latest.get("cases") or 8918.7)
+    latest_inc = float(latest.get("inc_pw") or 15.28)
+    latest_err = float(latest.get("err_abs") or 340.0)
 
     best = nb_ctx.get("best_model") or {}
-    best_name = str(best.get("name") or "MLPRegressor")
-    best_comb = float(best.get("combined_mape_pct") or 14.52)
-    best_ho = float(best.get("holdout_mape_pct") or 2.90)
+    best_name = str(best.get("name") or "Ridge Regression")
+    best_comb = float(
+        best.get("cv_real_mape_pct")
+        if best.get("cv_real_mape_pct") is not None
+        else (best.get("combined_mape_pct") or 22.32)
+    )
+    best_ho = float(best.get("holdout_mape_pct") or 7.92)
+    best_cv_std = float(best.get("cv_real_mape_std") or 0.0)
 
     thr = nb_ctx.get("alert_thresholds") or {}
-    q75 = float(thr.get("q75_high") or 10.56)
-    q90 = float(thr.get("q90_very_high") or 14.68)
+    q50 = float(thr.get("q50_medium") or 5.10)
+    q75 = float(thr.get("q75_high") or 9.90)
+    q90 = float(thr.get("q90_very_high") or 15.25)
 
     official_fc = list(nb_ctx.get("official_forecast") or [])
     if len(official_fc) >= 3:
         f1, f2, f3 = official_fc[0], official_fc[1], official_fc[2]
     else:
-        f1 = {"Tháng dự báo": "12/2026", "Ca dự báo": 7377, "Tỷ suất inc_pw (/100k/tuần)": 10.11, "lower": 5264, "upper": 9490, "Sai số (± %)": 28.64, "Cảnh báo dịch": "Trung bình (Theo dõi)"}
-        f2 = {"Tháng dự báo": "01/2027", "Ca dự báo": 5075, "Tỷ suất inc_pw (/100k/tuần)": 8.55, "lower": 3107, "upper": 7043, "Sai số (± %)": 38.79, "Cảnh báo dịch": "Trung bình (Theo dõi)"}
-        f3 = {"Tháng dự báo": "02/2027", "Ca dự báo": 3708, "Tỷ suất inc_pw (/100k/tuần)": 6.24, "lower": 1974, "upper": 5442, "Sai số (± %)": 46.78, "Cảnh báo dịch": "Trung bình (Theo dõi)"}
+        f1 = {"Tháng dự báo": "12/2026", "Ca dự báo": 7732, "Tỷ suất inc_pw (/100k/tuần)": 10.60, "lower": 4641, "upper": 12879, "Sai số (± %)": 53.27, "Cảnh báo dịch": "Cao (Cảnh báo sớm)", "near_threshold": True}
+        f2 = {"Tháng dự báo": "01/2027", "Ca dự báo": 5026, "Tỷ suất inc_pw (/100k/tuần)": 8.46, "lower": 2454, "upper": 10296, "Sai số (± %)": 78.02, "Cảnh báo dịch": "Trung bình (Theo dõi)", "near_threshold": True}
+        f3 = {"Tháng dự báo": "02/2027", "Ca dự báo": 3348, "Tỷ suất inc_pw (/100k/tuần)": 5.64, "lower": 1376, "upper": 8149, "Sai số (± %)": 101.14, "Cảnh báo dịch": "Trung bình (Theo dõi)", "near_threshold": True}
 
     f1_lbl = str(f1.get("Tháng dự báo") or "12/2026")
     f2_lbl = str(f2.get("Tháng dự báo") or "01/2027")
@@ -969,7 +1017,7 @@ def build_notebook_baseline_insight(
     f1_c = _fmt_vi_int(f1.get("Ca dự báo"))
     f2_c = _fmt_vi_int(f2.get("Ca dự báo"))
     f3_c = _fmt_vi_int(f3.get("Ca dự báo"))
-    f1_inc = float(f1.get("Tỷ suất inc_pw (/100k/tuần)") or 10.11)
+    f1_inc = float(f1.get("Tỷ suất inc_pw (/100k/tuần)") or 10.96)
 
     ranges_info = nb_ctx.get("model_comparison_ranges") or {}
     by_month = ranges_info.get("by_month") or []
@@ -982,20 +1030,20 @@ def build_notebook_baseline_insight(
     )
 
     eda_corr = nb_ctx.get("eda_correlations") or {}
-    rain_lag2_r = float(eda_corr.get("rain_lag2_vs_inc") or 0.754)
-    flood_lag2_r = float(eda_corr.get("flood_lag2_vs_inc") or 0.7724)
-    temp_lag0_r = float(eda_corr.get("temp_lag0_vs_inc") or -0.6378)
+    rain_lag2_r = float(eda_corr.get("rain_lag2_vs_inc") or 0.7543)
+    flood_lag2_r = float(eda_corr.get("flood_lag2_vs_inc") or 0.7744)
+    temp_lag0_r = float(eda_corr.get("temp_lag0_vs_inc") or -0.6574)
 
     flood_tiers = nb_ctx.get("flood_tier_lag_summary") or []
-    low_t1 = next((float(t.get("mean_inc_t1") or 2.89) for t in flood_tiers if "Thấp" in str(t.get("tier") or "")), 2.89)
-    high_t1 = next((float(t.get("mean_inc_t1") or 11.79) for t in flood_tiers if "Cao" in str(t.get("tier") or "")), 11.79)
+    low_t1 = next((float(t.get("mean_inc_t1") or 2.88) for t in flood_tiers if "Thấp" in str(t.get("tier") or "")), 2.88)
+    high_t1 = next((float(t.get("mean_inc_t1") or 11.85) for t in flood_tiers if "Cao" in str(t.get("tier") or "")), 11.85)
     flood_ratio = round(high_t1 / max(low_t1, 0.01), 1)
 
     top_dists = [str(d.get("district")) for d in (nb_ctx.get("top5_districts_density") or []) if d.get("district")]
     dist_str = ", ".join(top_dists[:5]) if top_dists else "Bình Thạnh, Gò Vấp, Thủ Đức, Quận 12, Phú Nhuận"
 
     imput_bt = nb_ctx.get("imputation_backtest") or {}
-    imput_mape = float(imput_bt.get("mape_pct") or 21.35)
+    imput_mape = float(imput_bt.get("mape_pct") or 20.08)
     n_imputed = int(nb_ctx.get("imputed_months_count") or 11)
     meth = nb_ctx.get("methodology") or {}
     n_clean = int(meth.get("n_df_clean") or 32)
@@ -1021,45 +1069,75 @@ def build_notebook_baseline_insight(
         )
 
     short_assessment = (
-        f"Số liệu HCDC trong `xgboost_dengue_experiment.ipynb` ghi nhận năm 2026 đạt {_fmt_vi_int(c26_obs)} ca tích lũy "
-        f"(sau chuẩn hóa sáp nhập từ {pop_old_m:.2f} lên {pop_new_m:.2f} triệu dân); riêng T{latest_m:02d}/{latest_y} ước tính "
-        f"~{_fmt_vi_int(latest_cases)} ca (±{_fmt_vi_int(latest_err)}, tỷ suất {latest_inc:.2f}/100k/tuần, sát ngưỡng Rất cao P90={q90:.2f}). "
-        f"Cả 6 mô hình ML đều đồng thuận dịch hạ nhiệt dần theo mùa khô qua {f1_lbl} ({f1_c} ca) → {f2_lbl} ({f2_c} ca) → {f3_lbl} ({f3_c} ca) "
-        f"với {best_name} dẫn đầu (Holdout MAPE {best_ho:.2f}%, Combined {best_comb:.2f}%). "
-        f"Tuy nhiên, đánh giá khách quan cho thấy T{f1_lbl} ({f1_inc:.2f}/100k) vẫn áp sát ngưỡng Cao P75={q75:.2f} {high_note} "
-        f"do quán tính dịch và độ trễ mưa–ngập 1–2 tháng."
+        f"Số liệu HCDC trong `hcmc_dengue_forecasting_benchmark.ipynb` ghi nhận năm 2026 đạt {_fmt_vi_int(c26_obs)} ca tích lũy "
+        f"(sau chuẩn hóa sáp nhập từ {pop_old_m:.2f} lên {pop_new_m:.2f} triệu dân; khí hậu tính đồng nhất trên 13 trạm lõi); riêng T{latest_m:02d}/{latest_y} ước tính "
+        f"~{_fmt_vi_int(latest_cases)} ca (±{_fmt_vi_int(latest_err)}, tỷ suất {latest_inc:.2f}/100k/tuần, "
+        f"{'đạt/vượt' if latest_inc >= q90 else 'sát'} ngưỡng Rất cao P90={q90:.2f}). "
+        f"Trên 10 mô hình đối chứng (5 Baselines + 5 ML với tập gọn S2 gồm 5 biến), {best_name} dẫn đầu lựa chọn thuần Expanding-Window CV "
+        f"(CV MAPE {best_comb:.2f}% ± {best_cv_std:.2f}%, Holdout khóa 1 lần {best_ho:.2f}%) với quỹ đạo hạ nhiệt qua {f1_lbl} ({f1_c} ca) → {f2_lbl} ({f2_c} ca) → {f3_lbl} ({f3_c} ca). "
+        f"Tuy nhiên, T{f1_lbl} ({f1_inc:.2f}/100k) vẫn {'vượt' if f1_inc >= q75 else 'áp sát'} ngưỡng Cao P75={q75:.2f} {high_note} "
+        f"và khoảng dự báo Student-t 80% trên thang log còn rộng nên nhãn cảnh báo chỉ mang tính tham khảo."
     )
 
     executive_summary = (
-        f"{short_assessment} Phân tích tương quan EDA trên {n_clean} tháng sạch cho thấy tỷ suất ca bệnh phụ thuộc mạnh vào "
-        f"quán tính dịch tháng trước (`log_inc_lag1`), lượng mưa trễ 2 tháng (`rain_lag2`, Spearman r={rain_lag2_r:+.3f}), "
-        f"ngập lụt hậu triều cường trễ 2 tháng (r={flood_lag2_r:+.3f}) và mật độ dân số tại các địa bàn trọng điểm ({dist_str}). "
-        f"Dải bất định dự báo mở rộng từ ±{float(f1.get('Sai số (± %)') or 28.66):.1f}% ở T{f1_lbl} lên ±{float(f3.get('Sai số (± %)') or 46.81):.1f}% "
-        f"ở T{f3_lbl}, nên vẫn cần theo dõi sát bản tin HCDC hàng tuần thay vì chủ quan khi số ca đi xuống."
+        f"{short_assessment} Phân tích tương quan EDA trên {n_clean} tháng sạch (13 trạm đồng nhất) cho thấy tỷ suất ca bệnh chịu chi phối chính bởi "
+        f"quán tính dịch 2 tháng (`log_inc_lag1`, `log_inc_lag2`), nhịp mùa vụ điều hòa, lượng mưa trễ (`rain_lag1`, Spearman trễ 2 tháng r={rain_lag2_r:+.3f}), "
+        f"ngập lụt hậu triều cường (r={flood_lag2_r:+.3f}) và nền mật độ tại các điểm nóng ({dist_str}). "
+        f"Khoảng dự báo bất đối xứng Student-t 80% trên thang log có nửa biên rộng ±{float(f1.get('Sai số (± %)') or 53.3):.1f}% tại T{f1_lbl} "
+        f"và mở rộng tới ±{float(f3.get('Sai số (± %)') or 101.1):.1f}% tại T{f3_lbl}, do đó các mức phân tầng quanh ngưỡng P50={q50:.2f}/P75={q75:.2f} chỉ mang tính tham khảo."
     )
 
+    other_parts: List[str] = []
+    for row in (nb_ctx.get("benchmark_6_models") or []):
+        m_nm = str(row.get("Mô hình") or "")
+        cv_val = row.get("CV_Real_MAPE (%)") if row.get("CV_Real_MAPE (%)") is not None else row.get("Combined_MAPE (%)")
+        if m_nm and m_nm != best_name and cv_val is not None:
+            short_nm = (
+                m_nm.replace(" Regression", "")
+                .replace(" Regressor", "")
+                .replace("Regressor", "")
+                .replace(" (Lag-1)", "")
+                .replace(" (Lag-12)", "")
+                .replace(" (AICc)", "")
+                .replace(" Baseline", "")
+            )
+            other_parts.append(f"{short_nm} ({float(cv_val):.2f}%)".replace(".", ","))
+    other_models_txt = ", ".join(other_parts) if other_parts else "MLP (25,93%), Persistence (28,21%), ETS (29,77%), ARIMA (31,35%), RandomForest (40,85%), SVR (41,14%), XGBoost (44,22%)"
+
+    n_rep_w = sum(int(r.get("rep_week_months") or 0) for r in (nb_ctx.get("annual_audit") or [])) or max(n_imputed - 1, 0)
+    n_miss_w = sum(int(r.get("missing_months") or 0) for r in (nb_ctx.get("annual_audit") or [])) or max(n_imputed - n_rep_w, 1)
+    ms_sens = nb_ctx.get("merger_sensitivity") or {}
+    pre_best = str(ms_sens.get("best_model_pre_merger") or "Persistence (Lag-1)")
+    clim_audit = nb_ctx.get("climate_13_vs_28_audit") or {}
+    clim_r = float(clim_audit.get("rain_pearson_r") or 0.9993)
+    top_vif = max((float(r.get("VIF") or 0.0) for r in (nb_ctx.get("top_vif_features") or [])), default=7.47)
+    local_method = str(((nb_ctx.get("xai_local_forecast") or {}).get("method")) or "Ridge LinearSHAP")
+
     notebook_highlights = [
-        f"Chuẩn hóa HCDC 2024–11/2026: 2024 ({_fmt_vi_int(c24_obs)} ca), 2025 ({_fmt_vi_int(c25_obs)} ca), 2026 ({_fmt_vi_int(c26_obs)} ca quan sát); tách địa giới cũ ({pop_old_m:.2f}M) và mới ({pop_new_m:.2f}M) bằng tỷ suất `inc_pw`.",
-        f"Benchmark 6 mô hình: `{best_name}` đạt Combined MAPE {best_comb:.2f}% và Holdout T08–T10/2026 MAPE {best_ho:.2f}%, vượt Ridge (19,63%), SVR (25,95%), XGBoost (28,46%), RandomForest (34,12%) và Baseline (38,77%).",
-        f"EDA & GIS 20 vùng ngập: tháng ngập Cao (≥65) có tỷ suất sau 1 tháng cao gấp {flood_ratio:.1f} lần tháng ngập Thấp ({high_t1:.2f} vs {low_t1:.2f}/100k/tuần); mưa trễ 2 tháng r={rain_lag2_r:+.3f}, nhiệt độ r={temp_lag0_r:+.3f}.",
-        f"Dự báo đệ quy & XAI: {f1_lbl} đạt {f1_c} ca → {f2_lbl} {f2_c} ca → {f3_lbl} {f3_c} ca; 3 động lực hàng đầu là `log_inc_lag1`, `rain_lag2`, và `pop_density`.",
+        f"Chuẩn hóa HCDC 2024–11/2026: 2024 ({_fmt_vi_int(c24_obs)} ca), 2025 ({_fmt_vi_int(c25_obs)} ca), 2026 ({_fmt_vi_int(c26_obs)} ca quan sát); khí hậu đồng nhất 13 trạm TP.HCM lõi (r={clim_r:.4f} so với mạng 28 trạm).",
+        f"Benchmark 10 mô hình thuần Expanding-Window CV (5 Baselines + 5 ML, 10 seeds): `{best_name}` dẫn đầu CV MAPE {best_comb:.2f}% (Holdout khóa {best_ho:.2f}%), vượt {other_models_txt}.",
+        f"Đặc trưng gọn S2 (5 biến, Max VIF={top_vif:.2f}) & EDA: ngập Cao (≥65) cho tỷ suất sau 1 tháng cao gấp {flood_ratio:.1f} lần ngập Thấp ({high_t1:.2f} vs {low_t1:.2f}/100k/tuần); mưa trễ 2 tháng r={rain_lag2_r:+.3f}.",
+        f"Dự báo & XAI ({local_method}): {f1_lbl} đạt {f1_c} ca → {f2_lbl} {f2_c} ca → {f3_lbl} {f3_c} ca kèm Student-t PI 80% trên thang log; 3 biến chính là `log_inc_lag1`, `log_inc_lag2` và `rain_lag1`.",
     ]
 
     objectivity_caveats = (
-        f"Cỡ mẫu huấn luyện ML còn gọn (N={n_clean} tháng sạch, trong đó {n_imputed} tháng suy diễn bằng % MoM có sai số LOYO MAPE={imput_mape:.2f}% "
-        f"và T11/2026 mới có 3/4 tuần thật ±{_fmt_vi_int(latest_err)} ca). Nhóm biến mưa–ngập–Aedes có đa cộng tuyến cao (VIF > 20), "
-        f"biên độ dự báo mở rộng tới ±{float(f3.get('Sai số (± %)') or 46.81):.1f}% vào {f3_lbl}, và số ca tuyệt đối sau 1/7/2025 tăng +42,5% quy mô dân số."
+        f"Cỡ mẫu huấn luyện còn gọn (N={n_clean} tháng sạch, gồm {n_rep_w} tháng tuần đại diện và {n_miss_w} tháng ước lượng tích lũy 02/2026; kiểm chứng LOYO % MoM MAPE={imput_mape:.2f}%). "
+        f"Nhờ cắt giảm S4→S2 (loại pop_density, flood_risk, aedes_score khỏi tập chính), đa cộng tuyến ngoại sinh hạ xuống Max VIF={top_vif:.2f}; "
+        f"tuy nhiên khi loại hẳn giai đoạn hậu sáp nhập (<=05/2025), baseline đơn giản (`{pre_best}`) cạnh tranh ngang/vượt ML và "
+        f"khoảng Student-t 80% trên thang log vắt qua ranh giới ngưỡng P50/P75/P90 nên nhãn cảnh báo chỉ mang tính tham khảo."
     )
 
     confidence_note = (
-        f"Độ tin cậy: Holdout MAPE {best_ho:.2f}% ({best_name}), khoảng bất định 3 tháng [{_fmt_vi_int(f1.get('lower'))}–{_fmt_vi_int(f1.get('upper'))}] → "
-        f"[{_fmt_vi_int(f3.get('lower'))}–{_fmt_vi_int(f3.get('upper'))}] ca; cần đối chiếu thêm báo cáo tuần thực tế của HCDC."
+        f"Độ tin cậy: {(nb_ctx.get('model_significance') or {}).get('verdict_text') or 'Chưa có kiểm định ghép cặp.'} "
+        f"CV MAPE {best_comb:.2f}% ({best_name}), Holdout khóa {best_ho:.2f}% (n=3, chỉ minh họa); "
+        f"PI 80% trên thang log từ [{_fmt_vi_int(f1.get('lower'))}–{_fmt_vi_int(f1.get('upper'))}] → "
+        f"[{_fmt_vi_int(f3.get('lower'))}–{_fmt_vi_int(f3.get('upper'))}] ca (nhãn cảnh báo gần ngưỡng chỉ mang tính tham khảo)."
     )
 
     climate_insight = (
-        f"EDA TP.HCM khẳng định nắng nóng khô (r={temp_lag0_r:+.3f}) làm giảm muỗi, trong khi mưa lớn trễ 2 tháng (r={rain_lag2_r:+.3f}) "
-        f"và ngập lụt kết hợp triều cường trễ 2 tháng (r={flood_lag2_r:+.3f}) đẩy tỷ suất dịch tăng mạnh. "
-        f"Local TreeSHAP cho thấy T{f1_lbl} vẫn chịu quán tính cao từ T{latest_m:02d}/{latest_y} và mưa T10, rồi giảm rõ từ T{f2_lbl} khi bước vào mùa khô."
+        f"EDA TP.HCM (13 trạm đồng nhất) cho thấy nắng nóng khô (r={temp_lag0_r:+.3f}) làm giảm muỗi, trong khi mưa lớn trễ 1–2 tháng (r={rain_lag2_r:+.3f}) "
+        f"và ngập lụt triều cường (r={flood_lag2_r:+.3f}) làm tăng tỷ suất dịch. "
+        f"{local_method} chỉ ra quán tính từ T{latest_m:02d}/{latest_y} còn giữ mức ca T{f1_lbl} khá cao trước khi hạ nhiệt qua T{f2_lbl}–T{f3_lbl}."
     )
 
     monthly_preds: List[Dict[str, Any]] = []
@@ -1069,7 +1147,10 @@ def build_notebook_baseline_insight(
         hi = int(round(float(row.get("upper") or pv * 1.25)))
         inc_val = float(row.get("Tỷ suất inc_pw (/100k/tuần)") or 0.0)
         alert_str = str(row.get("Cảnh báo dịch") or "Trung bình (Theo dõi)")
+        near_thr = bool(row.get("near_threshold"))
+        risk_display = f"{alert_str} (tham khảo — gần ngưỡng)" if near_thr else alert_str
         diff_str = str(row.get("So với T11/2026") or "")
+        adv_note = str(row.get("advisory_note") or "")
         monthly_preds.append({
             "month_label": f"Tháng {row.get('Tháng dự báo')}",
             "predicted_cases": pv,
@@ -1077,8 +1158,8 @@ def build_notebook_baseline_insight(
             "upper_bound": hi,
             "inc_pw": round(inc_val, 3),
             "trend": f"Giảm dần theo mùa khô ({diff_str} so với T{latest_m:02d}/{latest_y})".strip(),
-            "risk_level": alert_str,
-            "rationale": f"Dự báo {best_name}: {pv:,} ca ({inc_val:.2f}/100k/tuần, {int(row.get('Số tuần ISO') or 4)} tuần ISO), mức cảnh báo {alert_str}.",
+            "risk_level": risk_display,
+            "rationale": f"Dự báo {best_name}: {pv:,} ca ({inc_val:.2f}/100k/tuần, {int(row.get('Số tuần ISO') or 4)} tuần ISO, PI 80% [{lo:,}–{hi:,}]), phân tầng {risk_display}. {adv_note}".strip(),
         })
 
     risk_level = (
@@ -1135,7 +1216,7 @@ def analyze_hcmc_dengue_with_notebook_and_search(
 ) -> Dict[str, Any]:
     """
     Phân tích khách quan tình hình dịch Sốt xuất huyết TP.HCM bằng cách kết hợp:
-    1. Toàn bộ số liệu định lượng & stdout từ `notebooks/xgboost_dengue_experiment.ipynb`.
+    1. Toàn bộ số liệu định lượng & stdout từ `notebooks/hcmc_dengue_forecasting_benchmark.ipynb`.
     2. Tra cứu thực tế qua Search Engine (Gemini Google Search Grounding + Google/Bing News RSS).
     """
     if not force_refresh:
@@ -1168,6 +1249,8 @@ def analyze_hcmc_dengue_with_notebook_and_search(
         "notebook_file": (nb_ctx.get("notebook_metadata") or {}).get("filename"),
         "summary_generated_at": nb_ctx.get("summary_generated_at"),
         "methodology": nb_ctx.get("methodology"),
+        "selection_protocol": nb_ctx.get("selection_protocol"),
+        "climate_13_vs_28_audit": nb_ctx.get("climate_13_vs_28_audit"),
         "annual_audit": nb_ctx.get("annual_audit"),
         "population_merger": nb_ctx.get("population_merger"),
         "imputation_backtest": nb_ctx.get("imputation_backtest"),
@@ -1176,6 +1259,10 @@ def analyze_hcmc_dengue_with_notebook_and_search(
         "best_model": nb_ctx.get("best_model"),
         "benchmark_6_models": nb_ctx.get("benchmark_6_models"),
         "ablation_study": nb_ctx.get("ablation_study"),
+        "merger_sensitivity": nb_ctx.get("merger_sensitivity"),
+        "label_uncertainty_sensitivity": nb_ctx.get("label_uncertainty_sensitivity"),
+        "model_significance": nb_ctx.get("model_significance"),
+        "prediction_interval_meta": nb_ctx.get("prediction_interval_meta"),
         "top_vif_features": nb_ctx.get("top_vif_features"),
         "eda_correlations": nb_ctx.get("eda_correlations"),
         "flood_tier_lag_summary": nb_ctx.get("flood_tier_lag_summary"),
@@ -1190,7 +1277,7 @@ def analyze_hcmc_dengue_with_notebook_and_search(
     stdout_excerpts = {
         k: v
         for k, v in (nb_ctx.get("notebook_stdout_sections") or {}).items()
-        if k in ("p2-load-audit", "p4-eda-relationships", "p5-benchmark-ablation", "p6-forecast-alert-export")
+        if k in ("p2-load-audit", "p4-eda-relationships", "p5-benchmark-ablation", "p5-sensitivity", "p6-forecast-alert-export")
     }
     rss_lines = [
         f"- [{r.get('published_at') or 'Mới'}] {r.get('title')} ({r.get('publisher')}) — {r.get('url')}"
@@ -1203,11 +1290,11 @@ Ngày hiện tại: {now_str}.
 Bạn là Chuyên gia Phân tích Dịch tễ học Độc lập cho {province}.
 
 NHIỆM VỤ:
-1. Đọc và phân tích đầy đủ số liệu định lượng trích xuất từ notebook `notebooks/xgboost_dengue_experiment.ipynb` và kết quả thực thi bên dưới.
+1. Đọc và phân tích đầy đủ số liệu định lượng trích xuất từ notebook `notebooks/hcmc_dengue_forecasting_benchmark.ipynb` và kết quả thực thi bên dưới.
 2. BẮT BUỘC sử dụng công cụ Google Search (`google_search`) để tra cứu tình hình thực tế mới nhất về dịch sốt xuất huyết tại TP.HCM (từ HCDC, Sở Y tế TP.HCM, Bộ Y tế, báo chí y tế uy tín).
-3. Đối chiếu khách quan giữa mô hình 4 trụ cột trong notebook và thông tin thực tế từ Search Engine: chỉ rõ điểm đồng thuận, điểm cần thận trọng (cỡ mẫu N=32, tháng suy diễn % MoM, đa cộng tuyến VIF > 20, biến động sau sáp nhập 1/7/2025, độ rộng khoảng bất định ±28.7% -> ±46.8%). Không phóng đại hay hạ thấp nguy cơ.
+3. Đối chiếu khách quan giữa mô hình 4 trụ cột trong notebook (10 mô hình gồm 5 baselines chuẩn + 5 ML, lựa chọn mô hình hoàn toàn bằng Expanding-Window CV qua 10 seeds trên tập rút gọn S2 với khí hậu đồng nhất 13 trạm) và thông tin thực tế từ Search Engine: chỉ rõ điểm đồng thuận, điểm cần thận trọng (cỡ mẫu gọn, tháng tuần đại diện & ước lượng 02/2026, kết quả sensitivity tiền sáp nhập & lan truyền sai số nhãn, khoảng Student-t PI 80%/95% trên thang log rộng và nhãn phân tầng ngưỡng chỉ mang tính tham khảo). Không phóng đại hay hạ thấp nguy cơ.
 
-=== DỮ LIỆU ĐỊNH LƯỢNG TỪ `xgboost_dengue_experiment.ipynb` ===
+=== DỮ LIỆU ĐỊNH LƯỢNG TỪ `hcmc_dengue_forecasting_benchmark.ipynb` ===
 {json.dumps(structured_for_prompt, ensure_ascii=False, indent=2)}
 
 === KẾT QUẢ STDOUT ĐÃ CHẠY TRONG NOTEBOOK ===
@@ -1221,7 +1308,7 @@ Trả về DUY NHẤT 1 JSON object hợp lệ (bằng tiếng Việt chuẩn x�
 {{
   "evaluation_title": "tiêu đề ngắn gọn đánh giá khách quan dịch SXH TP.HCM",
   "short_assessment": "3–4 câu ngắn gọn (~90–130 từ), súc tích, cân bằng, nêu rõ số liệu thực tế & dự báo trong notebook kết hợp đối chiếu thực tế từ Search Engine và mức độ bất định",
-  "executive_summary": "đoạn phân tích đầy đủ (150–220 từ) giải thích xu hướng 2024–2026, chuẩn hóa sáp nhập, hiệu năng 6 mô hình, EDA/XAI và thực tế từ Search Engine",
+  "executive_summary": "đoạn phân tích đầy đủ (150–220 từ) giải thích xu hướng 2024–2026, chuẩn hóa sáp nhập trên 13 trạm đồng nhất, hiệu năng 10 mô hình (5 baselines + 5 ML) chọn bằng CV, EDA/XAI và thực tế từ Search Engine",
   "epidemiological_risk_level": "Nguy cơ Rất cao | Nguy cơ Cao | Cao – đang hạ nhiệt dần (Theo dõi sát) | Nguy cơ Trung bình (Theo dõi) | Nguy cơ Thấp",
   "climate_correlation_insight": "nhận định ngắn về cơ chế mưa trễ 2 tháng, ngập lụt IDW + triều cường, nhiệt độ và quán tính dịch",
   "notebook_data_highlights": [
@@ -1361,7 +1448,7 @@ Trả về DUY NHẤT 1 JSON object hợp lệ (bằng tiếng Việt chuẩn x�
 def predict_from_existing_data(province: str = "TP. Hồ Chí Minh", force_refresh: bool = False) -> Dict[str, Any]:
     """
     Gửi request tới Gemini AI để:
-    1. Phân tích, đánh giá dịch tễ tổng quan từ `xgboost_dengue_experiment.ipynb` + Search Engine (cho TP.HCM).
+    1. Phân tích, đánh giá dịch tễ tổng quan từ `hcmc_dengue_forecasting_benchmark.ipynb` + Search Engine (cho TP.HCM).
     2. Hoặc sử dụng luồng dữ liệu hiện có cho các tỉnh/thành khác.
     """
     prov_low = str(province or "").lower()
@@ -1659,15 +1746,15 @@ def _fallback_epidemiological_analysis(
         if official_fc:
             fc0 = official_fc[0]
             fc_txt = (
-                f" Dự báo nền {((nb_ctx.get('best_model') or {}).get('name') or 'MLPRegressor')} "
+                f" Dự báo nền {((nb_ctx.get('best_model') or {}).get('name') or 'Ridge Regression')} "
                 f"cho {fc0.get('Tháng dự báo')} là {_fmt_vi_int(fc0.get('Ca dự báo'))} ca "
                 f"({float(fc0.get('Tỷ suất inc_pw (/100k/tuần)') or 0):.2f}/100k/tuần)."
             )
         benchmark_comparison = (
-            f"Đối chiếu dữ liệu nền 4 trụ cột TP.HCM (`xgboost_dengue_experiment.ipynb`): kỳ gần nhất "
+            f"Đối chiếu dữ liệu nền 4 trụ cột TP.HCM (`hcmc_dengue_forecasting_benchmark.ipynb`): kỳ gần nhất "
             f"T{int(latest.get('month') or 11):02d}/{int(latest.get('year') or 2026)} ước đạt ~{_fmt_vi_int(latest.get('cases'))} ca "
-            f"(tỷ suất {float(latest.get('inc_pw') or 0):.2f}/100k/tuần, ngưỡng Cao P75 = {float(thr.get('q75_high') or 10.56):.2f}, "
-            f"ngưỡng Rất cao P90 = {float(thr.get('q90_very_high') or 14.68):.2f}).{fc_txt}"
+            f"(tỷ suất {float(latest.get('inc_pw') or 0):.2f}/100k/tuần, ngưỡng Cao P75 = {float(thr.get('q75_high') or 9.90):.2f}, "
+            f"ngưỡng Rất cao P90 = {float(thr.get('q90_very_high') or 15.25):.2f}).{fc_txt}"
         )
     else:
         benchmark_comparison = "Chưa bật đối chiếu với dữ liệu nền notebook TP.HCM (người dùng đã tắt tùy chọn đối chiếu)."
@@ -1770,7 +1857,7 @@ def analyze_epidemiological_report(
             "eda_correlations": nb_ctx.get("eda_correlations"),
         }
         notebook_block = (
-            "\n=== DỮ LIỆU NỀN 4 TRỤ CỘT TP.HCM (từ `xgboost_dengue_experiment.ipynb`) ===\n"
+            "\n=== DỮ LIỆU NỀN 4 TRỤ CỘT TP.HCM (từ `hcmc_dengue_forecasting_benchmark.ipynb`) ===\n"
             + json.dumps(nb_compact, ensure_ascii=False, indent=2)
             + "\n"
         )

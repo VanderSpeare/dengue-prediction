@@ -74,6 +74,13 @@ def _normalize_pin_record(pin: Dict[str, Any]) -> Dict[str, Any]:
     return item
 
 
+def _should_write_local() -> bool:
+    """Chỉ ghi file JSON cục bộ khi mất kết nối MongoDB hoặc bật MONGO_WRITE_LOCAL_CACHE."""
+    if getattr(mongo_data_service, "is_connected", False) and getattr(mongo_data_service, "db", None) is not None:
+        return bool(getattr(mongo_data_service, "write_local_cache", False))
+    return True
+
+
 def _read_local_pins() -> List[Dict[str, Any]]:
     if not LOCAL_PINS_FILE.exists():
         return []
@@ -86,6 +93,8 @@ def _read_local_pins() -> List[Dict[str, Any]]:
 
 
 def _write_local_pins(pins: List[Dict[str, Any]]) -> None:
+    if not _should_write_local():
+        return
     try:
         LOCAL_PINS_FILE.parent.mkdir(parents=True, exist_ok=True)
         LOCAL_PINS_FILE.write_text(
@@ -107,7 +116,8 @@ def load_pins() -> List[Dict[str, Any]]:
             )
             if docs:
                 normalized = [_normalize_pin_record(d) for d in docs]
-                _write_local_pins(normalized)
+                if _should_write_local():
+                    _write_local_pins(normalized)
                 return normalized
             # Nếu MongoDB chưa có dữ liệu nhưng local có, đồng bộ lên
             local = [_normalize_pin_record(d) for d in _read_local_pins()]
@@ -167,15 +177,16 @@ def add_pin(
         "image_b64": "",
     }
 
-    pins = _read_local_pins()
-    pins.insert(0, pin)
-    _write_local_pins(pins)
+    if _should_write_local():
+        pins = _read_local_pins()
+        pins.insert(0, pin)
+        _write_local_pins(pins)
 
     if mongo_data_service.is_connected and mongo_data_service.db is not None:
         try:
             mongo_data_service.db[COLLECTION_NAME].insert_one(dict(pin))
         except Exception as exc:
-            logger.warning("Không lưu được pin lên MongoDB (đã lưu local): %s", exc)
+            logger.warning("Không lưu được pin lên MongoDB: %s", exc)
 
     return pin
 
@@ -197,19 +208,20 @@ def update_pin_status(
     status_label = PIN_STATUS_OPTIONS[status]
     updated = False
 
-    pins = [_normalize_pin_record(p) for p in _read_local_pins()]
-    for p in pins:
-        if p.get("id") == pin_id:
-            p["status"] = status
-            p["status_label"] = status_label
-            p["verified_by"] = (verified_by or p.get("verified_by", "")).strip()
-            p["assigned_team"] = (assigned_team or "").strip()
-            p["action_note"] = (action_note or "").strip()
-            p["updated_at"] = now_str
-            updated = True
-            break
-    if updated:
-        _write_local_pins(pins)
+    if _should_write_local():
+        pins = [_normalize_pin_record(p) for p in _read_local_pins()]
+        for p in pins:
+            if p.get("id") == pin_id:
+                p["status"] = status
+                p["status_label"] = status_label
+                p["verified_by"] = (verified_by or p.get("verified_by", "")).strip()
+                p["assigned_team"] = (assigned_team or "").strip()
+                p["action_note"] = (action_note or "").strip()
+                p["updated_at"] = now_str
+                updated = True
+                break
+        if updated:
+            _write_local_pins(pins)
 
     if mongo_data_service.is_connected and mongo_data_service.db is not None:
         try:
@@ -239,11 +251,13 @@ def delete_pin(pin_id: str) -> bool:
     if not pin_id:
         return False
 
-    pins = _read_local_pins()
-    new_pins = [p for p in pins if p.get("id") != pin_id]
-    deleted = len(new_pins) < len(pins)
-    if deleted:
-        _write_local_pins(new_pins)
+    deleted = False
+    if _should_write_local():
+        pins = _read_local_pins()
+        new_pins = [p for p in pins if p.get("id") != pin_id]
+        deleted = len(new_pins) < len(pins)
+        if deleted:
+            _write_local_pins(new_pins)
 
     if mongo_data_service.is_connected and mongo_data_service.db is not None:
         try:
@@ -268,6 +282,8 @@ def _read_local_cluster_actions() -> Dict[str, Dict[str, Any]]:
 
 
 def _write_local_cluster_actions(actions: Dict[str, Dict[str, Any]]) -> None:
+    if not _should_write_local():
+        return
     try:
         CLUSTER_ACTIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
         CLUSTER_ACTIONS_FILE.write_text(
@@ -285,7 +301,8 @@ def load_cluster_actions() -> Dict[str, Dict[str, Any]]:
             docs = list(mongo_data_service.db[CLUSTER_COLLECTION_NAME].find({}, {"_id": 0}))
             if docs:
                 actions = {d["cluster_id"]: d for d in docs if d.get("cluster_id")}
-                _write_local_cluster_actions(actions)
+                if _should_write_local():
+                    _write_local_cluster_actions(actions)
                 return actions
             local = _read_local_cluster_actions()
             if local:
@@ -324,9 +341,10 @@ def update_cluster_action(
         "updated_at": now_str,
     }
 
-    actions = _read_local_cluster_actions()
-    actions[clean_id] = record
-    _write_local_cluster_actions(actions)
+    if _should_write_local():
+        actions = _read_local_cluster_actions()
+        actions[clean_id] = record
+        _write_local_cluster_actions(actions)
 
     if mongo_data_service.is_connected and mongo_data_service.db is not None:
         try:
@@ -374,16 +392,17 @@ def _get_mongo_db():
 
 
 def _persist_all_pins(pins: _List[_Dict[str, _Any]], removed_ids: _Optional[_List[str]] = None) -> None:
-    """Persist full normalized pin list to local JSON and sync to MongoDB."""
+    """Persist full normalized pin list to MongoDB (and local JSON only if needed)."""
     normalized = [_normalize_pin_record(p) for p in pins]
-    try:
-        LOCAL_PINS_FILE.parent.mkdir(parents=True, exist_ok=True)
-        LOCAL_PINS_FILE.write_text(
-            _json.dumps(normalized, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
-    except Exception:
-        pass
+    if _should_write_local():
+        try:
+            LOCAL_PINS_FILE.parent.mkdir(parents=True, exist_ok=True)
+            LOCAL_PINS_FILE.write_text(
+                _json.dumps(normalized, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+        except Exception:
+            pass
 
     db = _get_mongo_db()
     if db is not None:
@@ -551,24 +570,25 @@ def log_audit_event(actor: str, action: str, target: str) -> _Dict[str, _Any]:
         "target": (target or "").strip(),
     }
 
-    existing: _List[_Dict[str, _Any]] = []
-    if AUDIT_LOGS_FILE.exists():
+    if _should_write_local():
+        existing: _List[_Dict[str, _Any]] = []
+        if AUDIT_LOGS_FILE.exists():
+            try:
+                loaded = _json.loads(AUDIT_LOGS_FILE.read_text(encoding="utf-8"))
+                if isinstance(loaded, list):
+                    existing = loaded
+            except Exception:
+                existing = []
+        existing.append(entry)
+        existing = existing[-200:]
         try:
-            loaded = _json.loads(AUDIT_LOGS_FILE.read_text(encoding="utf-8"))
-            if isinstance(loaded, list):
-                existing = loaded
+            AUDIT_LOGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+            AUDIT_LOGS_FILE.write_text(
+                _json.dumps(existing, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
         except Exception:
-            existing = []
-    existing.append(entry)
-    existing = existing[-200:]
-    try:
-        AUDIT_LOGS_FILE.parent.mkdir(parents=True, exist_ok=True)
-        AUDIT_LOGS_FILE.write_text(
-            _json.dumps(existing, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
-    except Exception:
-        pass
+            pass
 
     db = _get_mongo_db()
     if db is not None:

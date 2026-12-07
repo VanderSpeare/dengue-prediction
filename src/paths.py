@@ -56,7 +56,9 @@ EPIDEMIC_CLUSTERS_GEOJSON = OUTPUTS_DIR / "epidemic_clusters.geojson"
 
 SRC_DIR = PROJECT_ROOT / "src"
 NOTEBOOKS_DIR = PROJECT_ROOT / "notebooks"
-XGBOOST_EXPERIMENT_NOTEBOOK = NOTEBOOKS_DIR / "xgboost_dengue_experiment.ipynb"
+DENGUE_EXPERIMENT_NOTEBOOK = NOTEBOOKS_DIR / "hcmc_dengue_forecasting_benchmark.ipynb"
+# Alias tương thích ngược
+XGBOOST_EXPERIMENT_NOTEBOOK = DENGUE_EXPERIMENT_NOTEBOOK
 CHATBOT_DIR = SRC_DIR / "chatbot"
 KNOWLEDGE_BASE_DIR = CHATBOT_DIR / "knowledge_base"
 CHAT_LOGS_DIR = PROJECT_ROOT / "outputs" / "logs"

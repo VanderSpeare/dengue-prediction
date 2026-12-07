@@ -33,11 +33,16 @@ try:
     from . import gis_metrics, paths
     from .data_processor import HCMC_DISTRICT_COORDS, VN_PROVINCE_COORDS
     from .gis_mapper import normalize_hcmc_district_name
+    from .mongo_data_service import mongo_data_service
 except ImportError:
     import gis_metrics
     import paths
     from data_processor import HCMC_DISTRICT_COORDS, VN_PROVINCE_COORDS
     from gis_mapper import normalize_hcmc_district_name
+    try:
+        from mongo_data_service import mongo_data_service
+    except ImportError:
+        mongo_data_service = None
 
 
 EXPORT_LEVEL_OPTIONS: Dict[str, str] = {
@@ -572,6 +577,22 @@ def _load_simplified_vn_geojson(path: Path, tolerance: float = 0.015) -> Optiona
         return None
 
 
+def _load_df_mongo_or_csv(dataset_key: str, path_obj: Path) -> pd.DataFrame:
+    if mongo_data_service and mongo_data_service.is_connected:
+        df = mongo_data_service.load_dataset(dataset_key, path_obj)
+        if not df.empty:
+            return df
+    return _load_csv_safe(path_obj)
+
+
+def _load_geojson_mongo_or_file(mongo_key: str, path_obj: Path) -> Optional[Dict[str, Any]]:
+    if mongo_data_service and mongo_data_service.is_connected:
+        gj = mongo_data_service.load_geojson(mongo_key, path_obj)
+        if isinstance(gj, dict) and gj.get("features"):
+            return gj
+    return _load_json_file(path_obj)
+
+
 def _load_default_sources(
     *,
     level_key: str = "district",
@@ -588,27 +609,30 @@ def _load_default_sources(
     hcmc_wards_gj: Optional[Dict[str, Any]],
     vn_gj: Optional[Dict[str, Any]],
 ) -> Dict[str, Any]:
-    hist = hist_df if hist_df is not None else _load_csv_safe(paths.HISTORICAL_CSV)
-    dist = district_df if district_df is not None else _load_csv_safe(paths.DISTRICT_CSV)
-    ward = ward_df if ward_df is not None else (_load_csv_safe(paths.WARD_CSV) if level_key in ("ward", "street") else pd.DataFrame())
-    clust = clusters_df if clusters_df is not None else _load_csv_safe(paths.EPIDEMIC_CLUSTERS_CSV)
-    dpred = dist_pred_df if dist_pred_df is not None else _load_csv_safe(paths.DISTRICT_PREDICTIONS_CSV)
-    ppred = pred_df if pred_df is not None else _load_csv_safe(paths.PREDICTIONS_CSV)
-    pop3 = pop3_df if pop3_df is not None else _load_csv_safe(paths.DATA_DIR / "population" / "population_density_3years.csv")
-    w_hcmc = weather_hcmc_df if weather_hcmc_df is not None else _load_csv_safe(paths.WEATHERDATA_MONTHLY_CSV)
+    hist = hist_df if hist_df is not None else _load_df_mongo_or_csv("historical", paths.HISTORICAL_CSV)
+    dist = district_df if district_df is not None else _load_df_mongo_or_csv("district_breakdown", paths.DISTRICT_CSV)
+    ward = ward_df if ward_df is not None else (_load_df_mongo_or_csv("ward_breakdown", paths.WARD_CSV) if level_key in ("ward", "street") else pd.DataFrame())
+    clust = clusters_df if clusters_df is not None else _load_df_mongo_or_csv("epidemic_clusters", paths.EPIDEMIC_CLUSTERS_CSV)
+    dpred = dist_pred_df if dist_pred_df is not None else _load_df_mongo_or_csv("hcmc_district_predictions", paths.DISTRICT_PREDICTIONS_CSV)
+    ppred = pred_df if pred_df is not None else _load_df_mongo_or_csv("latest_predictions", paths.PREDICTIONS_CSV)
+    pop3 = pop3_df if pop3_df is not None else _load_df_mongo_or_csv("population_density_3years", paths.DATA_DIR / "population" / "population_density_3years.csv")
+    w_hcmc = weather_hcmc_df if weather_hcmc_df is not None else _load_df_mongo_or_csv("weatherdata_hcmc_monthly", paths.WEATHERDATA_MONTHLY_CSV)
     w_hist = weather_hist_df if weather_hist_df is not None else (
-        _load_csv_safe(paths.PROCESSED_DIR / "historical_weather.csv") if level_key == "national" else pd.DataFrame()
+        _load_df_mongo_or_csv("historical_weather", paths.PROCESSED_DIR / "historical_weather.csv") if level_key == "national" else pd.DataFrame()
     )
 
-    hd_gj = hcmc_districts_gj or _load_json_file(paths.HCMC_BOUNDARY_FILE)
+    hd_gj = hcmc_districts_gj or _load_geojson_mongo_or_file("hcmc_districts", paths.HCMC_BOUNDARY_FILE)
     hw_gj = hcmc_wards_gj or (
-        _load_json_file(paths.DATA_DIR / "population" / "hcmc_wards.geojson")
+        _load_geojson_mongo_or_file("hcmc_wards", paths.DATA_DIR / "population" / "hcmc_wards.geojson")
         if level_key in ("ward", "street")
         else None
     )
     vn_raw = vn_gj
     if vn_raw is None and (level_key == "national" or hd_gj is None):
-        vn_raw = _load_simplified_vn_geojson(paths.BOUNDARY_FILE, tolerance=0.015)
+        if mongo_data_service and mongo_data_service.is_connected:
+            vn_raw = mongo_data_service.load_geojson("vietnam_34_provinces_2025_simplified")
+        if vn_raw is None:
+            vn_raw = _load_simplified_vn_geojson(paths.BOUNDARY_FILE, tolerance=0.015)
 
     return {
         "hist_df": hist,

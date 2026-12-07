@@ -321,7 +321,11 @@ def load_hcmc_district_predictions():
 
 @st.cache_data(show_spinner=False)
 def load_vietnam_geojson(geojson_str_path: str):
-    """Cache the 48MB GeoJSON in RAM to prevent blocking disk I/O on every rerun."""
+    """Cache the 48MB GeoJSON in RAM; ưu tiên tải từ MongoDB GridFS, fallback local file."""
+    if mongo_data_service and mongo_data_service.is_connected:
+        gj = mongo_data_service.load_geojson("vietnam_34_provinces_2025", Path(geojson_str_path))
+        if isinstance(gj, dict) and gj.get("features"):
+            return gj
     p = Path(geojson_str_path)
     if not p.exists():
         return None
@@ -331,8 +335,12 @@ def load_vietnam_geojson(geojson_str_path: str):
 
 @st.cache_data(show_spinner=False)
 def load_hcmc_districts_geojson():
-    """Nạp GeoJSON ranh giới Quận/Huyện TP.HCM (tự động sinh nếu chưa có)."""
+    """Nạp GeoJSON ranh giới Quận/Huyện TP.HCM (ưu tiên MongoDB, fallback local hoặc tự sinh)."""
     p = getattr(paths, 'HCMC_BOUNDARY_FILE', paths.DATA_DIR / "population" / "hcmc_districts.geojson")
+    if mongo_data_service and mongo_data_service.is_connected:
+        gj = mongo_data_service.load_geojson("hcmc_districts", p)
+        if isinstance(gj, dict) and gj.get("features"):
+            return gj
     if not p.exists():
         try:
             ensure_hcmc_districts_geojson(output_file=p)
@@ -346,8 +354,12 @@ def load_hcmc_districts_geojson():
 
 @st.cache_data(show_spinner=False)
 def load_hcmc_wards_geojson():
-    """Nạp GeoJSON ranh giới Phường/Xã TP.HCM phủ kín 100% các Quận/Huyện."""
+    """Nạp GeoJSON ranh giới Phường/Xã TP.HCM (ưu tiên MongoDB, fallback local hoặc tự sinh)."""
     p = getattr(paths, 'HCMC_WARDS_BOUNDARY_FILE', paths.DATA_DIR / "population" / "hcmc_wards.geojson")
+    if mongo_data_service and mongo_data_service.is_connected:
+        gj = mongo_data_service.load_geojson("hcmc_wards", p)
+        if isinstance(gj, dict) and gj.get("features"):
+            return gj
     if not p.exists():
         try:
             ensure_hcmc_wards_geojson(output_file=p)
@@ -362,6 +374,10 @@ def load_hcmc_wards_geojson():
 @st.cache_data(show_spinner=False)
 def load_vietnam_geojson_simplified(geojson_str_path: str, tolerance: float = 0.02):
     """Return a lightweight simplified GeoJSON (~200KB) for fast interactive Leaflet rendering."""
+    if mongo_data_service and mongo_data_service.is_connected:
+        simp_gj = mongo_data_service.load_geojson("vietnam_34_provinces_2025_simplified")
+        if isinstance(simp_gj, dict) and simp_gj.get("features"):
+            return simp_gj
     raw = load_vietnam_geojson(geojson_str_path)
     if not raw or "features" not in raw:
         return raw
@@ -409,25 +425,19 @@ def load_cached_weather_series(province: str, weather_source: str):
 @st.cache_data(show_spinner=False)
 def load_historical_weather_csv():
     p = paths.PROCESSED_DIR / "historical_weather.csv"
-    if not p.exists():
-        return pd.DataFrame()
-    return pd.read_csv(p)
+    return mongo_data_service.load_dataset("historical_weather", p)
 
 
 @st.cache_data(show_spinner=False)
 def load_hcmc_monthly_weather_csv():
     p = getattr(paths, "WEATHERDATA_MONTHLY_CSV", paths.PROCESSED_DIR / "weatherdata_hcmc_monthly.csv")
-    if not p.exists():
-        return pd.DataFrame()
-    return pd.read_csv(p)
+    return mongo_data_service.load_dataset("weatherdata_hcmc_monthly", p)
 
 
 @st.cache_data(show_spinner=False)
 def load_cleaned_station_weather_csv():
     p = getattr(paths, "WEATHERDATA_CLEANED_CSV", paths.DATA_DIR / "weatherdata" / "processed" / "cleaned_final.csv")
-    if not p.exists():
-        return pd.DataFrame()
-    return pd.read_csv(p)
+    return mongo_data_service.load_dataset("weatherdata_cleaned", p)
 
 
 @st.cache_data(show_spinner=False)
@@ -445,7 +455,14 @@ TEMP_ANOMALIES_FILE = getattr(paths, "TEMP_ANOMALIES_FILE", paths.PROCESSED_DIR 
 
 @st.cache_data(ttl=60, show_spinner=False)
 def load_temperature_anomalies():
-    """Đọc danh sách điểm nhiệt độ dị thường (quá cao / quá thấp) đã lưu trữ."""
+    """Đọc danh sách điểm nhiệt độ dị thường (quá cao / quá thấp) từ MongoDB (ưu tiên) hoặc local JSON."""
+    if getattr(mongo_data_service, "is_connected", False) and getattr(mongo_data_service, "db", None) is not None:
+        try:
+            docs = list(mongo_data_service.db["temperature_anomalies"].find({}, {"_id": 0}))
+            if docs:
+                return docs
+        except Exception:
+            pass
     records = []
     if TEMP_ANOMALIES_FILE.exists():
         try:
@@ -459,18 +476,10 @@ def load_temperature_anomalies():
 
 
 def save_temperature_anomalies(new_records: list) -> list:
-    """Lưu các điểm nhiệt độ dị thường mới vào local JSON (và MongoDB nếu kết nối)."""
+    """Lưu các điểm nhiệt độ dị thường mới vào MongoDB (và local JSON chỉ khi cần)."""
     if not new_records:
         return load_temperature_anomalies()
-    existing = []
-    if TEMP_ANOMALIES_FILE.exists():
-        try:
-            with open(TEMP_ANOMALIES_FILE, "r", encoding="utf-8") as f:
-                raw = json.load(f)
-            if isinstance(raw, list):
-                existing = raw
-        except Exception:
-            existing = []
+    existing = load_temperature_anomalies()
 
     seen_keys = {
         (
@@ -495,16 +504,20 @@ def save_temperature_anomalies(new_records: list) -> list:
 
     if added:
         merged = (added + existing)[:120]
-        try:
-            TEMP_ANOMALIES_FILE.parent.mkdir(parents=True, exist_ok=True)
-            with open(TEMP_ANOMALIES_FILE, "w", encoding="utf-8") as f:
-                json.dump(merged, f, ensure_ascii=False, indent=2)
-            load_temperature_anomalies.clear()
-        except Exception:
-            pass
+        mongo_ok = False
         if getattr(mongo_data_service, "is_connected", False) and getattr(mongo_data_service, "db", None) is not None:
             try:
                 mongo_data_service.db["temperature_anomalies"].insert_many([dict(x) for x in added])
+                mongo_ok = True
+                load_temperature_anomalies.clear()
+            except Exception:
+                pass
+        if not mongo_ok or getattr(mongo_data_service, "write_local_cache", False):
+            try:
+                TEMP_ANOMALIES_FILE.parent.mkdir(parents=True, exist_ok=True)
+                with open(TEMP_ANOMALIES_FILE, "w", encoding="utf-8") as f:
+                    json.dump(merged, f, ensure_ascii=False, indent=2)
+                load_temperature_anomalies.clear()
             except Exception:
                 pass
         return merged
@@ -556,10 +569,10 @@ def fetch_realtime_temperature_batch(coords_tuple: tuple):
 def load_adm1_population_csv():
     """Tổng hợp dân số và tỷ lệ trẻ em 0-14 tuổi theo 34 Tỉnh/Thành từ dữ liệu dân số 2024."""
     p = getattr(paths, "POP_DATA_FILE", paths.DATA_DIR / "population" / "vnm_admpop_adm1_2024.csv")
-    if not p.exists():
-        return pd.DataFrame()
     try:
-        pop_df = pd.read_csv(p)
+        pop_df = mongo_data_service.load_dataset("population_adm1_2024", p)
+        if pop_df.empty:
+            return pd.DataFrame()
     except Exception:
         return pd.DataFrame()
 
@@ -699,13 +712,12 @@ def load_or_build_3year_population_density():
         "density_2023", "density_2024", "density_2025",
         "growth_3y_pct", "lat", "lon",
     }
-    if out_path.exists():
-        try:
-            existing_df = pd.read_csv(out_path)
-            if required_cols.issubset(set(existing_df.columns)) and len(existing_df) >= 60:
-                return existing_df
-        except Exception:
-            pass
+    try:
+        existing_df = mongo_data_service.load_dataset("population_density_3years", out_path)
+        if not existing_df.empty and required_cols.issubset(set(existing_df.columns)) and len(existing_df) >= 60:
+            return existing_df
+    except Exception:
+        pass
 
     adm1_df = load_adm1_population_csv()
     adm1_map = {}
@@ -720,10 +732,9 @@ def load_or_build_3year_population_density():
 
     # 1. Toàn bộ 34 Tỉnh/Thành (từ vietnam_34_provinces_2025.geojson + vnm_admpop_adm1_2024.csv)
     vn_geo_path = paths.DATA_DIR / "population" / "vietnam_34_provinces_2025.geojson"
-    if vn_geo_path.exists():
+    vn_geo = load_vietnam_geojson(str(vn_geo_path))
+    if isinstance(vn_geo, dict):
         try:
-            with open(vn_geo_path, "r", encoding="utf-8") as f:
-                vn_geo = json.load(f)
             for feat in vn_geo.get("features", []):
                 props = feat.get("properties") or {}
                 prov_name = str(props.get("adm1_name1") or props.get("adm1_name") or "").strip()
@@ -765,16 +776,9 @@ def load_or_build_3year_population_density():
             pass
 
     # 2. Toàn bộ Quận/Huyện TP.HCM (từ hcmc_districts.geojson, chuẩn hóa tổng theo ADM1 TP.HCM 2024)
-    hcmc_geo_path = paths.DATA_DIR / "population" / "hcmc_districts.geojson"
-    if not hcmc_geo_path.exists():
+    hc_geo = load_hcmc_districts_geojson()
+    if isinstance(hc_geo, dict):
         try:
-            ensure_hcmc_districts_geojson(output_file=hcmc_geo_path)
-        except Exception:
-            pass
-    if hcmc_geo_path.exists():
-        try:
-            with open(hcmc_geo_path, "r", encoding="utf-8") as f:
-                hc_geo = json.load(f)
             hcmc_total_2024 = int((adm1_map.get("TP. Hồ Chí Minh") or {}).get("population") or 14_092_602)
             hcmc_child_pct = float((adm1_map.get("TP. Hồ Chí Minh") or {}).get("child_ratio_pct") or 19.8)
             raw_items = []
@@ -834,8 +838,7 @@ def load_or_build_3year_population_density():
     df_out = pd.DataFrame(rows)
     if not df_out.empty:
         try:
-            out_path.parent.mkdir(parents=True, exist_ok=True)
-            df_out.to_csv(out_path, index=False, encoding="utf-8-sig")
+            mongo_data_service.save_dataset("population_density_3years", df_out, out_path)
         except Exception:
             pass
     return df_out
@@ -2038,7 +2041,8 @@ if uploaded_file:
         else:
             df = new_data
 
-        paths.PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
+        if getattr(mongo_data_service, "write_local_cache", False) or not mongo_data_service.is_connected:
+            paths.PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
         mongo_data_service.save_dataset("historical", df, paths.HISTORICAL_CSV)
         st.sidebar.success("✅ Dữ liệu đã được lưu thành công vào MongoDB và Local!")
         st.sidebar.info("🔄 Vui lòng chạy `python main.py` để huấn luyện lại mô hình và cập nhật dự báo.")
@@ -3605,7 +3609,7 @@ with tab_ai:
     with st.container(key="bento_ai_forecast_card"):
         st.header("🧠 AI Đánh Giá & Dự Báo Dịch Tễ Học Sốt Xuất Huyết")
         st.markdown(
-            "Hệ thống ứng dụng mô hình **Google Gemini AI API** kết nối dữ liệu dịch tễ thực tế (`xgboost_dengue_experiment.ipynb`) "
+            "Hệ thống ứng dụng mô hình **Google Gemini AI API** kết nối dữ liệu dịch tễ thực tế (`hcmc_dengue_forecasting_benchmark.ipynb`) "
             "nhằm cung cấp hai luồng phân tích thông minh: "
             "**(1) Đánh giá & Dự báo theo Dữ liệu Thực tế Hiện có** và **(2) Phân tích Dịch tễ (Chuyên gia Gemini)**, "
             "kết hợp tổng hợp đối sánh trực quan đa chiều."

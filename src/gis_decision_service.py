@@ -21,10 +21,15 @@ import pandas as pd
 try:
     from . import gis_metrics, paths
     from .gis_mapper import normalize_hcmc_district_name
+    from .mongo_data_service import mongo_data_service
 except ImportError:
     import gis_metrics
     import paths
     from gis_mapper import normalize_hcmc_district_name
+    try:
+        from mongo_data_service import mongo_data_service
+    except ImportError:
+        mongo_data_service = None
 
 try:
     from shapely.geometry import Point as _ShapelyPoint, shape as _shapely_shape
@@ -109,7 +114,18 @@ def classify_risk_score_100(score: float) -> Dict[str, str]:
 
 
 def load_partial_months_metadata(path_obj: Optional[Path] = None) -> List[Dict[str, Any]]:
-    """Đọc metadata các tháng chưa đủ ngày nhập liệu (partial_months.json)."""
+    """Đọc metadata các tháng chưa đủ ngày nhập liệu (MongoDB ưu tiên, fallback partial_months.json)."""
+    if path_obj is not None and Path(path_obj).exists():
+        try:
+            data = json.loads(Path(path_obj).read_text(encoding="utf-8"))
+            if isinstance(data, list):
+                return data
+        except Exception:
+            pass
+    if mongo_data_service and mongo_data_service.is_connected:
+        doc = mongo_data_service.load_json_document("partial_months")
+        if isinstance(doc, list):
+            return doc
     target = path_obj or (getattr(paths, "PROCESSED_DIR", Path("data/processed")) / "partial_months.json")
     try:
         if target and Path(target).exists():

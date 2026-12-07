@@ -36,16 +36,26 @@ except ImportError:
 LAG_MONTHS_NEEDED = 3
 
 
+def _load_hcmc_weather_df() -> pd.DataFrame:
+    if mongo_data_service:
+        return mongo_data_service.load_dataset("weatherdata_hcmc_monthly", paths.WEATHERDATA_MONTHLY_CSV)
+    if paths.WEATHERDATA_MONTHLY_CSV.exists():
+        return pd.read_csv(paths.WEATHERDATA_MONTHLY_CSV)
+    return pd.DataFrame()
+
+
 def _sync_hcmc_2026_weather_if_needed() -> None:
     """Bổ sung thời tiết 2026 cho TP. Hồ Chí Minh nếu cache thiếu tháng 11 hoặc T10 bị hụt ngày."""
     weather_cache_path = paths.PROCESSED_DIR / "weather_cache.csv"
-    if not weather_cache_path.exists() or weather_service is None:
+    if weather_service is None:
         return
 
     try:
-        wc = pd.read_csv(weather_cache_path)
+        wc = mongo_data_service.load_dataset("weather_cache", weather_cache_path) if mongo_data_service else (
+            pd.read_csv(weather_cache_path) if weather_cache_path.exists() else pd.DataFrame()
+        )
     except Exception as exc:
-        print(f"⚠️ Could not inspect {weather_cache_path}: {exc}")
+        print(f"⚠️ Could not inspect weather_cache: {exc}")
         return
 
     if wc.empty or not {'province', 'year', 'month'}.issubset(wc.columns):
@@ -96,6 +106,10 @@ def _load_partial_months(new_data: pd.DataFrame) -> list:
     if partial_months:
         return list(partial_months)
     partial_path = paths.PROCESSED_DIR / "partial_months.json"
+    if mongo_data_service and mongo_data_service.is_connected:
+        loaded = mongo_data_service.load_json_document("partial_months", partial_path)
+        if isinstance(loaded, list):
+            return loaded
     if partial_path.exists():
         try:
             loaded = json.loads(partial_path.read_text(encoding="utf-8"))
@@ -114,28 +128,28 @@ def _save_df(dataset_key: str, df: pd.DataFrame, local_path) -> None:
 
 
 def _load_combined_weather_data() -> pd.DataFrame:
-    """Nạp dữ liệu thời tiết từ weather_cache.csv và bổ sung trạm HCMC (weatherdata_hcmc_monthly.csv)."""
+    """Nạp dữ liệu thời tiết từ weather_cache và bổ sung trạm HCMC (weatherdata_hcmc_monthly)."""
     frames = []
     weather_cache_path = paths.PROCESSED_DIR / "weather_cache.csv"
-    if weather_cache_path.exists():
-        try:
-            wc = pd.read_csv(weather_cache_path)
-            if not wc.empty:
-                frames.append(wc)
-        except Exception as exc:
-            print(f"⚠️ Could not read {weather_cache_path}: {exc}")
+    try:
+        wc = mongo_data_service.load_dataset("weather_cache", weather_cache_path) if mongo_data_service else (
+            pd.read_csv(weather_cache_path) if weather_cache_path.exists() else pd.DataFrame()
+        )
+        if not wc.empty:
+            frames.append(wc)
+    except Exception as exc:
+        print(f"⚠️ Could not read weather_cache: {exc}")
 
-    if paths.WEATHERDATA_MONTHLY_CSV.exists():
-        try:
-            wm = pd.read_csv(paths.WEATHERDATA_MONTHLY_CSV)
-            if not wm.empty:
-                keep_cols = [
-                    c for c in ['province', 'year', 'month', 'precipitation_sum', 'temp_mean', 'humidity_mean', 'pm25_mean']
-                    if c in wm.columns
-                ]
-                frames.append(wm[keep_cols])
-        except Exception as exc:
-            print(f"⚠️ Could not read {paths.WEATHERDATA_MONTHLY_CSV}: {exc}")
+    try:
+        wm = _load_hcmc_weather_df()
+        if not wm.empty:
+            keep_cols = [
+                c for c in ['province', 'year', 'month', 'precipitation_sum', 'temp_mean', 'humidity_mean', 'pm25_mean']
+                if c in wm.columns
+            ]
+            frames.append(wm[keep_cols])
+    except Exception as exc:
+        print(f"⚠️ Could not read weatherdata_hcmc_monthly: {exc}")
 
     if not frames:
         return pd.DataFrame()
@@ -184,8 +198,7 @@ def main():
     if partial_months:
         print(f"ℹ️  Detected partial trailing month(s): {partial_months}")
 
-    # Save to processed folder & MongoDB
-    paths.PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
+    # Save to MongoDB (and processed folder only if configured/offline)
     _save_df("historical", new_data, paths.HISTORICAL_CSV)
     _save_df("historical_weather", new_data, paths.PROCESSED_DIR / "historical_weather.csv")
 
@@ -278,34 +291,41 @@ def main():
             "province_model_metrics": model_bundle.get('metrics', {}),
         }
         summary_path = paths.PROCESSED_DIR / "forecast_2027_summary.json"
-        summary_path.write_text(json.dumps(summary_payload, ensure_ascii=False, indent=2), encoding="utf-8")
-        print(f"✅ 2027 forecast summary saved to {summary_path}")
+        if mongo_data_service and mongo_data_service.is_connected:
+            mongo_data_service.save_json_document("forecast_2027_summary", summary_payload, summary_path)
+            print("✅ 2027 forecast summary saved to MongoDB")
+        else:
+            paths.PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
+            summary_path.write_text(json.dumps(summary_payload, ensure_ascii=False, indent=2), encoding="utf-8")
+            print(f"✅ 2027 forecast summary saved to {summary_path}")
     else:
         print("⚠️  Skipping province predictions - not enough historical data to train a model yet.")
 
     # 3.5. HCMC District-Level XGBoost Model & Predictions
     print("\n--- 3.5. Training & Predicting HCMC District Model ---")
-    dist_df = pd.DataFrame()
+    dist_df = mongo_data_service.load_dataset("district_breakdown", paths.DISTRICT_CSV) if mongo_data_service else (
+        pd.read_csv(paths.DISTRICT_CSV) if paths.DISTRICT_CSV.exists() else pd.DataFrame()
+    )
     dist_predictions = pd.DataFrame()
-    if paths.DISTRICT_CSV.exists():
-        dist_df = pd.read_csv(paths.DISTRICT_CSV)
+    if not dist_df.empty:
         hcmc_weather_df = None
         if not weather_cache_df.empty and 'province' in weather_cache_df.columns:
             hcmc_w = weather_cache_df[weather_cache_df['province'].astype(str).str.contains('Hồ Chí Minh', case=False, na=False)]
             hcmc_weather_df = hcmc_w if not hcmc_w.empty else None
-        elif paths.WEATHERDATA_MONTHLY_CSV.exists():
-            hcmc_weather_df = pd.read_csv(paths.WEATHERDATA_MONTHLY_CSV)
+        else:
+            wm_fallback = _load_hcmc_weather_df()
+            hcmc_weather_df = wm_fallback if not wm_fallback.empty else None
 
         dist_bundle = train_district_model(dist_df, weather_df=hcmc_weather_df)
         if dist_bundle:
             dist_predictions = predict_future_districts(dist_bundle, dist_df, weather_df=hcmc_weather_df, n_months=3)
             if not dist_predictions.empty:
                 _save_df("hcmc_district_predictions", dist_predictions, paths.DISTRICT_PREDICTIONS_CSV)
-                print(f"✅ HCMC district predictions saved to {paths.DISTRICT_PREDICTIONS_CSV} ({len(dist_predictions)} rows)")
+                print(f"✅ HCMC district predictions saved ({len(dist_predictions)} rows)")
         else:
             print("⚠️  Skipping HCMC district predictions - insufficient district data.")
     else:
-        print(f"⚠️  District file {paths.DISTRICT_CSV} not found; skipping HCMC district model.")
+        print("⚠️  District data not found; skipping HCMC district model.")
 
     # 4. GIS Mapping (Province + HCMC Districts + Epidemic Clusters)
     print("\n--- 4. Creating GIS GeoJSON Layers ---")
@@ -313,8 +333,10 @@ def main():
     ensure_hcmc_districts_geojson()
     if not dist_df.empty:
         create_hcmc_district_map_data(dist_df, predictions_df=dist_predictions)
-    if paths.EPIDEMIC_CLUSTERS_CSV.exists():
-        clusters_df = pd.read_csv(paths.EPIDEMIC_CLUSTERS_CSV)
+    clusters_df = mongo_data_service.load_dataset("epidemic_clusters", paths.EPIDEMIC_CLUSTERS_CSV) if mongo_data_service else (
+        pd.read_csv(paths.EPIDEMIC_CLUSTERS_CSV) if paths.EPIDEMIC_CLUSTERS_CSV.exists() else pd.DataFrame()
+    )
+    if not clusters_df.empty:
         create_cluster_geojson(clusters_df)
 
     # 5. Summary of Saved Model Metrics & Artifacts

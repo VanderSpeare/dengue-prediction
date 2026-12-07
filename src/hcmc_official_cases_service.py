@@ -19,10 +19,15 @@ import pandas as pd
 try:
     from . import gis_metrics, paths
     from .gis_mapper import normalize_hcmc_district_name
+    from .mongo_data_service import mongo_data_service
 except ImportError:
     import gis_metrics
     import paths
     from gis_mapper import normalize_hcmc_district_name
+    try:
+        from mongo_data_service import mongo_data_service
+    except ImportError:
+        mongo_data_service = None
 
 _EXCEL_EPOCH = datetime(1899, 12, 30)
 _HCMC_CENTER = (10.7769, 106.7009)
@@ -196,17 +201,66 @@ def _str_cell(row: List[Any], idx: int) -> str:
     return str(val).strip()
 
 
+def _deserialize_official_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Chuyển payload JSON lưu trên MongoDB (key 'YYYY-MM') về tuple key (year, month)."""
+    raw_months = payload.get("months") or {}
+    months: Dict[Tuple[int, int], Dict[str, Any]] = {}
+    if isinstance(raw_months, dict):
+        for k, rec in raw_months.items():
+            if isinstance(k, tuple) and len(k) == 2:
+                months[(int(k[0]), int(k[1]))] = rec
+            elif isinstance(k, str) and "-" in k:
+                parts = k.split("-", 1)
+                months[(int(parts[0]), int(parts[1]))] = rec
+            elif isinstance(rec, dict) and rec.get("year") and rec.get("month"):
+                months[(int(rec["year"]), int(rec["month"]))] = rec
+    elif isinstance(raw_months, list):
+        for rec in raw_months:
+            if isinstance(rec, dict) and rec.get("year") and rec.get("month"):
+                months[(int(rec["year"]), int(rec["month"]))] = rec
+
+    return {
+        "months": months,
+        "years": [int(y) for y in (payload.get("years") or [])],
+        "max_monthly_cases": int(payload.get("max_monthly_cases") or 0),
+        "source_path": str(payload.get("source_path") or "mongodb://hcmc_official_cases/hcmc_official_2023_2026"),
+    }
+
+
 def load_hcmc_official_excel(xlsx_path: Optional[Path] = None) -> Dict[str, Any]:
-    """Đọc & chuẩn hóa file Excel tổng hợp ca mắc SXH TP.HCM theo tuần/tháng (2023–2026)."""
-    target = Path(xlsx_path) if xlsx_path is not None else Path(
-        getattr(
-            paths,
-            "HCMC_OFFICIAL_CASES_XLSX",
-            paths.RAW_DATA_DIR / "sot_xuat_huyet_tphcm_tuan_thang_gop_2023_2026.xlsx",
+    """Đọc & chuẩn hóa số liệu ca mắc SXH TP.HCM theo tuần/tháng (ưu tiên MongoDB, fallback Excel local)."""
+    if xlsx_path is not None:
+        explicit = Path(xlsx_path)
+        if explicit.exists():
+            target = explicit
+        elif mongo_data_service and mongo_data_service.is_connected:
+            doc = mongo_data_service.load_json_document(
+                "hcmc_official_2023_2026",
+                collection_name="hcmc_official_cases",
+            )
+            if isinstance(doc, dict) and doc.get("months"):
+                return _deserialize_official_payload(doc)
+            return {"months": {}, "years": [], "max_monthly_cases": 0, "source_path": str(explicit)}
+        else:
+            return {"months": {}, "years": [], "max_monthly_cases": 0, "source_path": str(explicit)}
+    else:
+        if mongo_data_service and mongo_data_service.is_connected:
+            doc = mongo_data_service.load_json_document(
+                "hcmc_official_2023_2026",
+                collection_name="hcmc_official_cases",
+            )
+            if isinstance(doc, dict) and doc.get("months"):
+                return _deserialize_official_payload(doc)
+
+        target = Path(
+            getattr(
+                paths,
+                "HCMC_OFFICIAL_CASES_XLSX",
+                paths.RAW_DATA_DIR / "sot_xuat_huyet_tphcm_tuan_thang_gop_2023_2026.xlsx",
+            )
         )
-    )
-    if not target.exists():
-        return {"months": {}, "years": [], "max_monthly_cases": 0, "source_path": str(target)}
+        if not target.exists():
+            return {"months": {}, "years": [], "max_monthly_cases": 0, "source_path": str(target)}
 
     raw_rows = _read_excel_rows(target)
     header_idx = None

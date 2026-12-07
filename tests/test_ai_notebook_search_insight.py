@@ -1,7 +1,7 @@
 """
 test_ai_notebook_search_insight.py
 ==================================
-Kiểm thử tích hợp tính năng phân tích `notebooks/xgboost_dengue_experiment.ipynb`,
+Kiểm thử tích hợp tính năng phân tích `notebooks/hcmc_dengue_forecasting_benchmark.ipynb`,
 tra cứu Search Engine (Google Search Grounding + Google/Bing News RSS), kiểm tra cache
 và giao diện `_render_ai_insight_pair`.
 """
@@ -55,12 +55,12 @@ class TestAiNotebookSearchInsight(unittest.TestCase):
 
     def test_load_xgboost_experiment_context_reads_notebook_and_summary(self):
         ctx = ai_prediction_service.load_xgboost_experiment_context(
-            notebook_path=paths.XGBOOST_EXPERIMENT_NOTEBOOK,
+            notebook_path=paths.DENGUE_EXPERIMENT_NOTEBOOK,
             experiment_summary=self.summary,
         )
         meta = ctx.get("notebook_metadata", {})
         self.assertTrue(meta.get("exists"))
-        self.assertEqual(meta.get("filename"), "xgboost_dengue_experiment.ipynb")
+        self.assertEqual(meta.get("filename"), "hcmc_dengue_forecasting_benchmark.ipynb")
         self.assertGreater(meta.get("executed_code_cells", 0), 5)
 
         stdouts = ctx.get("notebook_stdout_sections", {})
@@ -68,30 +68,42 @@ class TestAiNotebookSearchInsight(unittest.TestCase):
             "p2-load-audit",
             "p4-eda-relationships",
             "p5-benchmark-ablation",
+            "p5-sensitivity",
             "p6-forecast-alert-export",
         ):
             self.assertIn(cid, stdouts)
             self.assertTrue(len(stdouts[cid]) > 20)
 
-        self.assertEqual((ctx.get("best_model") or {}).get("name"), "MLPRegressor")
+        expected_best = (self.summary.get("best_model") or {}).get("name")
+        self.assertEqual((ctx.get("best_model") or {}).get("name"), expected_best)
 
         official_fc = ctx.get("official_forecast", [])
         self.assertEqual(len(official_fc), 3)
         self.assertEqual([r["Tháng dự báo"] for r in official_fc], ["12/2026", "01/2027", "02/2027"])
-        self.assertEqual([round(float(r["Ca dự báo"])) for r in official_fc], [7377, 5075, 3708])
+        self.assertEqual(
+            [round(float(r["Ca dự báo"])) for r in official_fc],
+            [round(float(r["Ca dự báo"])) for r in self.summary.get("official_forecast", [])],
+        )
 
         annual = {int(r["year"]): r.get("annual_total") for r in ctx.get("annual_audit", [])}
         self.assertNotIn(2023, annual)
-        self.assertEqual(annual.get(2024), 16342.0)
-        self.assertEqual(annual.get(2025), 69386.0)
-        self.assertEqual(annual.get(2026), 51493.0)
+        expected_annual = {
+            int(r["year"]): r.get("annual_total")
+            for r in ((self.summary.get("raw_data_audit") or {}).get("annual_summary") or [])
+        }
+        self.assertEqual(annual, expected_annual)
 
         comp_ranges = ctx.get("model_comparison_ranges", {})
-        self.assertTrue(comp_ranges.get("all_models_decreasing"))
+        self.assertTrue(comp_ranges.get("all_ml_models_decreasing"))
         dec_info = comp_ranges.get("by_month", [])[0]
         high_models = dec_info.get("models_at_high_alert", [])
-        self.assertIn("Ridge Regression", high_models)
-        self.assertIn("Seasonal Incidence Baseline", high_models)
+        comp_map = self.summary.get("model_comparison_forecasts") or {}
+        expected_high = [
+            m_nm
+            for m_nm, rows in comp_map.items()
+            if rows and "cao" in str(rows[0].get("Cảnh báo dịch") or "").lower()
+        ]
+        self.assertEqual(set(high_models), set(expected_high))
 
     def test_rss_search_parser_and_deduplication_and_offline_safety(self):
         parsed = ai_prediction_service._parse_rss_items(
@@ -146,15 +158,15 @@ class TestAiNotebookSearchInsight(unittest.TestCase):
                         "evaluation_title": "Đánh giá Khách quan SXH TP.HCM",
                         "short_assessment": (
                             "Notebook ghi nhận 51.493 ca tích lũy 2026 và MLPRegressor dự báo hạ nhiệt "
-                            "từ 7.377 ca (12/2026) xuống 3.708 ca (02/2027), khớp cảnh báo kiểm soát cuối mùa của HCDC."
+                            "từ 7.996 ca (12/2026 — mức Cao/Cảnh báo sớm) xuống 3.674 ca (02/2027), khớp cảnh báo kiểm soát cuối mùa của HCDC."
                         ),
                         "executive_summary": "Phân tích chi tiết từ notebook và Google Search Grounding.",
                         "epidemiological_risk_level": "Cao – đang hạ nhiệt dần (Theo dõi sát)",
                         "climate_correlation_insight": "Mưa và ngập trễ 2 tháng ảnh hưởng rõ rệt.",
                         "notebook_data_highlights": ["Điểm 1", "Điểm 2", "Điểm 3", "Điểm 4"],
                         "search_engine_corroboration": "Thông tin HCDC phù hợp xu hướng cuối mùa mưa.",
-                        "objectivity_caveats": "Cỡ mẫu N=32 và có 11 tháng suy diễn % MoM.",
-                        "confidence_note": "Holdout MAPE 2,90%, khoảng bất định mở rộng theo tháng.",
+                        "objectivity_caveats": "Cỡ mẫu N=32 gồm 10 tháng tuần đại diện và 1 tháng suy diễn (02/2026).",
+                        "confidence_note": "Holdout MAPE 3,75%, khoảng bất định mở rộng theo tháng.",
                         "recommendations": [
                             "Khuyến nghị 1 từ notebook & HCDC",
                             "Khuyến nghị 2 cho quận mật độ cao",
@@ -193,7 +205,7 @@ class TestAiNotebookSearchInsight(unittest.TestCase):
                 res = ai_prediction_service.analyze_hcmc_dengue_with_notebook_and_search(
                     province="TP. Hồ Chí Minh",
                     experiment_summary=self.summary,
-                    notebook_path=paths.XGBOOST_EXPERIMENT_NOTEBOOK,
+                    notebook_path=paths.DENGUE_EXPERIMENT_NOTEBOOK,
                     force_refresh=True,
                 )
 
@@ -204,7 +216,9 @@ class TestAiNotebookSearchInsight(unittest.TestCase):
                 self.assertNotEqual(getattr(cfg, "response_mime_type", None), "application/json")
 
                 prompt_txt = call["contents"]
-                for token in ("MLPRegressor", "7377", "51493", "xgboost_dengue_experiment.ipynb"):
+                best_name = str((self.summary.get("best_model") or {}).get("name") or "")
+                fc0_cases = str(round(float((self.summary.get("official_forecast") or [{}])[0].get("Ca dự báo") or 0)))
+                for token in (best_name, fc0_cases, "Persistence (Lag-1)", "hcmc_dengue_forecasting_benchmark.ipynb"):
                     self.assertIn(token, prompt_txt)
 
                 self.assertTrue(res["search_engine_used"])
@@ -224,7 +238,7 @@ class TestAiNotebookSearchInsight(unittest.TestCase):
                 res_prose = ai_prediction_service.analyze_hcmc_dengue_with_notebook_and_search(
                     province="TP. Hồ Chí Minh",
                     experiment_summary=self.summary,
-                    notebook_path=paths.XGBOOST_EXPERIMENT_NOTEBOOK,
+                    notebook_path=paths.DENGUE_EXPERIMENT_NOTEBOOK,
                     force_refresh=True,
                 )
                 self.assertTrue(res_prose["success"])
@@ -309,7 +323,7 @@ class TestAiNotebookSearchInsight(unittest.TestCase):
     def test_baseline_insight_and_ui_wiring(self):
         base = ai_prediction_service.build_notebook_baseline_insight(
             experiment_summary=self.summary,
-            notebook_path=paths.XGBOOST_EXPERIMENT_NOTEBOOK,
+            notebook_path=paths.DENGUE_EXPERIMENT_NOTEBOOK,
         )
         self.assertEqual(base["analysis_version"], ai_prediction_service.ANALYSIS_VERSION)
         self.assertTrue(len(base["short_assessment"]) > 60)

@@ -1,4 +1,5 @@
 import os
+import json
 import math
 import geopandas as gpd
 import pandas as pd
@@ -9,12 +10,47 @@ from shapely.ops import voronoi_diagram
 try:
     from . import paths
     from .data_processor import HCMC_DISTRICT_COORDS
+    from .mongo_data_service import mongo_data_service
 except ImportError:
     import paths
     from data_processor import HCMC_DISTRICT_COORDS
+    try:
+        from mongo_data_service import mongo_data_service
+    except ImportError:
+        mongo_data_service = None
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 logger = logging.getLogger(__name__)
+
+
+def _load_gdf_from_path_or_mongo(file_path, mongo_key: str) -> gpd.GeoDataFrame:
+    """Đọc GeoDataFrame từ file local nếu có, ngược lại tải GeoJSON từ MongoDB."""
+    if file_path and os.path.exists(file_path):
+        gdf = gpd.read_file(file_path)
+    elif mongo_data_service and mongo_data_service.is_connected:
+        gj = mongo_data_service.load_geojson(mongo_key)
+        if not gj or not gj.get("features"):
+            raise FileNotFoundError(f"GeoJSON '{mongo_key}' not found in local path or MongoDB")
+        gdf = gpd.GeoDataFrame.from_features(gj["features"], crs="EPSG:4326")
+    else:
+        raise FileNotFoundError(f"Boundary file not found: {file_path}")
+    if gdf.crs is not None and str(gdf.crs).lower() != "epsg:4326":
+        gdf = gdf.to_crs(epsg=4326)
+    return gdf
+
+
+def _should_save_geojson_local(output_file) -> bool:
+    if not output_file:
+        return False
+    try:
+        out_p = os.path.abspath(str(output_file))
+        data_p = os.path.abspath(str(paths.DATA_DIR))
+        in_data_dir = out_p.startswith(data_p)
+    except Exception:
+        in_data_dir = False
+    if in_data_dir and mongo_data_service and mongo_data_service.is_connected and not getattr(mongo_data_service, "write_local_cache", False):
+        return False
+    return True
 
 
 def create_map_data(agg_data, boundary_file=None, output_file=None):
@@ -26,10 +62,7 @@ def create_map_data(agg_data, boundary_file=None, output_file=None):
     logger.info(f"Loading boundary GeoJSON from {boundary_file}...")
 
     try:
-        gdf = gpd.read_file(boundary_file)
-        if gdf.crs is not None and str(gdf.crs).lower() != "epsg:4326":
-            logger.info(f"Converting boundary CRS from {gdf.crs} to EPSG:4326 (WGS84)...")
-            gdf = gdf.to_crs(epsg=4326)
+        gdf = _load_gdf_from_path_or_mongo(boundary_file, "vietnam_34_provinces_2025")
         gdf['geometry'] = gdf['geometry'].make_valid()
     except Exception as e:
         logger.error(f"Error loading boundaries: {e}")
@@ -154,9 +187,7 @@ def ensure_hcmc_districts_geojson(output_file=None, province_boundary_file=None)
     clip_poly = None
     if province_boundary_file:
         try:
-            prov_gdf = gpd.read_file(province_boundary_file)
-            if prov_gdf.crs is not None and str(prov_gdf.crs).lower() != "epsg:4326":
-                prov_gdf = prov_gdf.to_crs(epsg=4326)
+            prov_gdf = _load_gdf_from_path_or_mongo(province_boundary_file, "vietnam_34_provinces_2025")
             hcm_rows = prov_gdf[prov_gdf['adm1_name1'].astype(str).str.contains('Hồ Chí Minh', case=False, na=False)]
             if not hcm_rows.empty:
                 geom_union = (
@@ -220,9 +251,15 @@ def ensure_hcmc_districts_geojson(output_file=None, province_boundary_file=None)
         gdf = gpd.GeoDataFrame(records, crs="EPSG:4326")
     except Exception:
         gdf = gpd.GeoDataFrame(records)
-    os.makedirs(os.path.dirname(str(output_file)), exist_ok=True)
-    gdf.to_file(output_file, driver='GeoJSON')
-    logger.info(f"✅ HCMC Districts GeoJSON saved ({len(gdf)} districts) at: {output_file}")
+    if mongo_data_service and mongo_data_service.is_connected:
+        try:
+            mongo_data_service.save_geojson("hcmc_districts", json.loads(gdf.to_json()))
+        except Exception:
+            pass
+    if _should_save_geojson_local(output_file):
+        os.makedirs(os.path.dirname(str(output_file)), exist_ok=True)
+        gdf.to_file(output_file, driver='GeoJSON')
+        logger.info(f"✅ HCMC Districts GeoJSON saved ({len(gdf)} districts) at: {output_file}")
     return gdf
 
 
@@ -236,12 +273,10 @@ def create_hcmc_district_map_data(district_df: pd.DataFrame, boundary_file=None,
     if output_file is None:
         output_file = getattr(paths, 'HCMC_MAP_OUTPUT_FILE', paths.OUTPUTS_DIR / "hcmc_districts_risk.geojson")
 
-    if not os.path.exists(boundary_file):
+    try:
+        gdf = _load_gdf_from_path_or_mongo(boundary_file, "hcmc_districts")
+    except FileNotFoundError:
         gdf = ensure_hcmc_districts_geojson(output_file=boundary_file)
-    else:
-        gdf = gpd.read_file(boundary_file)
-        if gdf.crs is not None and str(gdf.crs).lower() != "epsg:4326":
-            gdf = gdf.to_crs(epsg=4326)
 
     if district_df is None or district_df.empty:
         return gdf
@@ -308,36 +343,39 @@ def ensure_hcmc_wards_geojson(output_file=None, district_boundary_file=None, war
     if ward_csv_file is None:
         ward_csv_file = getattr(paths, 'WARD_CSV', paths.PROCESSED_DIR / "ward_breakdown.csv")
 
-    if not os.path.exists(district_boundary_file):
+    try:
+        dist_gdf = _load_gdf_from_path_or_mongo(district_boundary_file, "hcmc_districts")
+    except FileNotFoundError:
         dist_gdf = ensure_hcmc_districts_geojson(output_file=district_boundary_file)
-    else:
-        dist_gdf = gpd.read_file(district_boundary_file)
-        if dist_gdf.crs is not None and str(dist_gdf.crs).lower() != "epsg:4326":
-            dist_gdf = dist_gdf.to_crs(epsg=4326)
 
     wards_by_dist = {}
-    if ward_csv_file and os.path.exists(ward_csv_file):
+    if True:
         try:
-            wdf = pd.read_csv(ward_csv_file)
-            wdf = wdf[wdf['province'].astype(str).str.contains('Hồ Chí Minh', case=False, na=False)].copy()
-            wdf['ward_clean'] = wdf['ward'].fillna('').astype(str).str.strip()
-            wdf = wdf[~wdf['ward_clean'].isin(['', 'Chưa rõ', 'Tất cả các phường'])]
-            wdf = wdf.dropna(subset=['lat', 'lon'])
+            wdf = pd.DataFrame()
+            if ward_csv_file and os.path.exists(ward_csv_file):
+                wdf = pd.read_csv(ward_csv_file)
+            elif mongo_data_service and mongo_data_service.is_connected:
+                wdf = mongo_data_service.load_dataset("ward_breakdown", ward_csv_file)
             if not wdf.empty:
-                wdf['dist_norm'] = wdf['district'].apply(normalize_hcmc_district_name)
-                agg_w = wdf.groupby(['dist_norm', 'ward_clean'], as_index=False).agg(
-                    lat=('lat', 'mean'),
-                    lon=('lon', 'mean'),
-                )
-                for _, wr in agg_w.iterrows():
-                    dn = str(wr['dist_norm'])
-                    wards_by_dist.setdefault(dn, []).append({
-                        'ward': str(wr['ward_clean']),
-                        'lat': float(wr['lat']),
-                        'lon': float(wr['lon']),
-                    })
+                wdf = wdf[wdf['province'].astype(str).str.contains('Hồ Chí Minh', case=False, na=False)].copy()
+                wdf['ward_clean'] = wdf['ward'].fillna('').astype(str).str.strip()
+                wdf = wdf[~wdf['ward_clean'].isin(['', 'Chưa rõ', 'Tất cả các phường'])]
+                wdf = wdf.dropna(subset=['lat', 'lon'])
+                if not wdf.empty:
+                    wdf['dist_norm'] = wdf['district'].apply(normalize_hcmc_district_name)
+                    agg_w = wdf.groupby(['dist_norm', 'ward_clean'], as_index=False).agg(
+                        lat=('lat', 'mean'),
+                        lon=('lon', 'mean'),
+                    )
+                    for _, wr in agg_w.iterrows():
+                        dn = str(wr['dist_norm'])
+                        wards_by_dist.setdefault(dn, []).append({
+                            'ward': str(wr['ward_clean']),
+                            'lat': float(wr['lat']),
+                            'lon': float(wr['lon']),
+                        })
         except Exception as exc:
-            logger.warning(f"Không đọc được ward_breakdown.csv để tách phường: {exc}")
+            logger.warning(f"Không đọc được ward_breakdown để tách phường: {exc}")
 
     records = []
     for _, drow in dist_gdf.iterrows():
@@ -413,7 +451,13 @@ def ensure_hcmc_wards_geojson(output_file=None, district_boundary_file=None, war
         gdf = gpd.GeoDataFrame(records, crs="EPSG:4326")
     except Exception:
         gdf = gpd.GeoDataFrame(records)
-    os.makedirs(os.path.dirname(str(output_file)), exist_ok=True)
-    gdf.to_file(output_file, driver='GeoJSON')
-    logger.info(f"✅ HCMC Wards GeoJSON saved ({len(gdf)} polygons) at: {output_file}")
+    if mongo_data_service and mongo_data_service.is_connected:
+        try:
+            mongo_data_service.save_geojson("hcmc_wards", json.loads(gdf.to_json()))
+        except Exception:
+            pass
+    if _should_save_geojson_local(output_file):
+        os.makedirs(os.path.dirname(str(output_file)), exist_ok=True)
+        gdf.to_file(output_file, driver='GeoJSON')
+        logger.info(f"✅ HCMC Wards GeoJSON saved ({len(gdf)} polygons) at: {output_file}")
     return gdf

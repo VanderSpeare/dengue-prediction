@@ -359,13 +359,13 @@ def load_weather_cache() -> pd.DataFrame:
 
 
 def save_weather_cache(df: pd.DataFrame) -> None:
-    """Lưu cache thời tiết ra MongoDB và CSV."""
-    paths.PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
+    """Lưu cache thời tiết ra MongoDB (và CSV cục bộ chỉ khi cần)."""
     if mongo_data_service:
         mongo_data_service.save_dataset("weather_cache", df, WEATHER_CACHE_CSV)
     else:
+        paths.PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
         df.to_csv(WEATHER_CACHE_CSV, index=False)
-    logger.info(f"Cache thời tiết saved: {len(df)} dòng → {WEATHER_CACHE_CSV}")
+    logger.info(f"Cache thời tiết saved: {len(df)} dòng")
 
 
 # ===========================================================================

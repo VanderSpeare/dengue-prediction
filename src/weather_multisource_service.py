@@ -23,9 +23,14 @@ import pandas as pd
 
 try:
     from . import gis_metrics, paths
+    from .mongo_data_service import mongo_data_service
 except ImportError:
     import gis_metrics
     import paths
+    try:
+        from mongo_data_service import mongo_data_service
+    except ImportError:
+        mongo_data_service = None
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +67,7 @@ HCMC_RAIN_STATIONS: List[Dict[str, Any]] = [
 ]
 
 _CSV_CACHE: Dict[str, Tuple[float, pd.DataFrame]] = {}
+_MONGO_CACHE: Dict[str, Any] = {}
 _GEO_CACHE: Optional[Tuple[float, Dict[str, Any]]] = None
 
 
@@ -96,10 +102,22 @@ def _read_csv_cached(path_obj: Path) -> pd.DataFrame:
     return df
 
 
+def _load_df_mongo_or_csv(dataset_key: str, path_obj: Path) -> pd.DataFrame:
+    cached = _MONGO_CACHE.get(dataset_key)
+    if isinstance(cached, pd.DataFrame) and not cached.empty:
+        return cached
+    if mongo_data_service and mongo_data_service.is_connected:
+        df = mongo_data_service.load_dataset(dataset_key, path_obj)
+        if not df.empty:
+            _MONGO_CACHE[dataset_key] = df
+            return df
+    return _read_csv_cached(path_obj)
+
+
 def _fallback_hcmc_station_df() -> pd.DataFrame:
     """Tổng hợp dự phòng tại chỗ nếu chưa có file hcmc_station_rain_multisource.csv."""
-    base_df = _read_csv_cached(paths.WEATHERDATA_MONTHLY_CSV)
-    wc_df = _read_csv_cached(paths.PROCESSED_DIR / "weather_cache.csv")
+    base_df = _load_df_mongo_or_csv("weatherdata_hcmc_monthly", paths.WEATHERDATA_MONTHLY_CSV)
+    wc_df = _load_df_mongo_or_csv("weather_cache", paths.PROCESSED_DIR / "weather_cache.csv")
     month_base: Dict[Tuple[int, int], Tuple[float, float, float]] = {}
 
     if not wc_df.empty:
@@ -144,17 +162,17 @@ def _fallback_hcmc_station_df() -> pd.DataFrame:
 
 
 def load_hcmc_station_rain_df() -> pd.DataFrame:
-    df = _read_csv_cached(paths.HCMC_STATION_RAIN_CSV)
+    df = _load_df_mongo_or_csv("hcmc_station_rain_multisource", paths.HCMC_STATION_RAIN_CSV)
     if df.empty:
         return _fallback_hcmc_station_df()
     return df
 
 
 def load_vn_multisource_rain_df() -> pd.DataFrame:
-    df = _read_csv_cached(paths.VN_RAIN_MULTISOURCE_CSV)
+    df = _load_df_mongo_or_csv("vietnam_rain_multisource", paths.VN_RAIN_MULTISOURCE_CSV)
     if not df.empty:
         return df
-    wc = _read_csv_cached(paths.PROCESSED_DIR / "weather_cache.csv")
+    wc = _load_df_mongo_or_csv("weather_cache", paths.PROCESSED_DIR / "weather_cache.csv")
     if wc.empty:
         return pd.DataFrame()
     out = wc.copy()
@@ -239,6 +257,13 @@ def get_station_rain_for_month(
 def _load_raw_flood_zones() -> Optional[Dict[str, Any]]:
     global _GEO_CACHE
     path_obj = paths.HCMC_FLOOD_ZONES_GEOJSON
+    if _GEO_CACHE and _GEO_CACHE[0] == -1.0:
+        return copy.deepcopy(_GEO_CACHE[1])
+    if mongo_data_service and mongo_data_service.is_connected:
+        gj = mongo_data_service.load_geojson("hcmc_flood_zones", path_obj)
+        if isinstance(gj, dict) and gj.get("features"):
+            _GEO_CACHE = (-1.0, gj)
+            return copy.deepcopy(gj)
     if not path_obj.exists():
         return None
     mtime = path_obj.stat().st_mtime

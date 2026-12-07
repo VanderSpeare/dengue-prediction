@@ -165,14 +165,14 @@ class TestEpiExpertAnalysis(unittest.TestCase):
             res = ai_prediction_service.analyze_epidemiological_report(
                 dossier,
                 experiment_summary=self.summary,
-                notebook_path=paths.XGBOOST_EXPERIMENT_NOTEBOOK,
+                notebook_path=paths.DENGUE_EXPERIMENT_NOTEBOOK,
             )
 
         self.assertEqual(len(captured), 1)
         cfg = captured[0]["config"]
         self.assertTrue(getattr(cfg, "tools", None))
         self.assertNotEqual(getattr(cfg, "response_mime_type", None), "application/json")
-        self.assertIn("xgboost_dengue_experiment.ipynb", captured[0]["contents"])
+        self.assertIn("hcmc_dengue_forecasting_benchmark.ipynb", captured[0]["contents"])
         self.assertIn("48", captured[0]["contents"])
 
         self.assertTrue(res["success"])
@@ -192,7 +192,7 @@ class TestEpiExpertAnalysis(unittest.TestCase):
             res_off = ai_prediction_service.analyze_epidemiological_report(
                 dossier_off,
                 experiment_summary=self.summary,
-                notebook_path=paths.XGBOOST_EXPERIMENT_NOTEBOOK,
+                notebook_path=paths.DENGUE_EXPERIMENT_NOTEBOOK,
             )
 
         self.assertEqual(len(captured), 1)
@@ -209,7 +209,7 @@ class TestEpiExpertAnalysis(unittest.TestCase):
             res_prose = ai_prediction_service.analyze_epidemiological_report(
                 dossier,
                 experiment_summary=self.summary,
-                notebook_path=paths.XGBOOST_EXPERIMENT_NOTEBOOK,
+                notebook_path=paths.DENGUE_EXPERIMENT_NOTEBOOK,
             )
         self.assertTrue(res_prose["success"])
         self.assertIn("Nhận định chuyên môn dạng văn xuôi", res_prose["expert_summary"])
