@@ -95,6 +95,203 @@ def _insert_chunked(coll, records: List[Dict[str, Any]], chunk_size: int = 2000)
     return len(records)
 
 
+def _cell_to_verbatim_json(v: Any) -> Any:
+    """Giữ nguyên giá trị ô Excel (chuyển datetime/date sang ISO, NaN/Inf sang None)."""
+    if v is None:
+        return None
+    if isinstance(v, (datetime, date)):
+        return v.isoformat()
+    if isinstance(v, float) and (math.isnan(v) or math.isinf(v)):
+        return None
+    return v
+
+
+def migrate_hcmc_official_excel_verbatim(xlsx_path: Path) -> Dict[str, Any]:
+    """Đẩy nguyên vẹn 100% file Excel số liệu thực tế TP.HCM (byte-for-byte GridFS + 266x17 cell/formula/hyperlink)."""
+    if not xlsx_path.exists():
+        raise FileNotFoundError(f"Không tìm thấy file Excel thực tế: {xlsx_path}")
+
+    raw_bytes = xlsx_path.read_bytes()
+    wb_val = openpyxl.load_workbook(xlsx_path, data_only=True)
+    wb_frm = openpyxl.load_workbook(xlsx_path, data_only=False)
+    sheet_name = "Sốt xuất huyết TP.HCM"
+    ws_val = wb_val[sheet_name]
+    ws_frm = wb_frm[sheet_name]
+
+    max_row = ws_val.max_row
+    max_col = ws_val.max_column
+
+    bin_info = mongo_data_service.save_binary_file(
+        "sot_xuat_huyet_tphcm_tuan_thang_gop_2023_2026.xlsx",
+        raw_bytes,
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        metadata={
+            "source_file": xlsx_path.name,
+            "sheets": list(wb_val.sheetnames),
+            "max_row": max_row,
+            "max_column": max_col,
+            "verbatim": True,
+        },
+    )
+
+    raw_rows: List[List[Any]] = []
+    raw_formulas: List[List[Any]] = []
+    row_docs: List[Dict[str, Any]] = []
+    headers: List[str] = []
+
+    for r_idx in range(1, max_row + 1):
+        vals: List[Any] = []
+        frms: List[Any] = []
+        links: Dict[str, str] = {}
+        for c_idx in range(1, max_col + 1):
+            c_val = ws_val.cell(r_idx, c_idx)
+            c_frm = ws_frm.cell(r_idx, c_idx)
+            vals.append(_cell_to_verbatim_json(c_val.value))
+            frms.append(_cell_to_verbatim_json(c_frm.value))
+            if c_val.hyperlink is not None and c_val.hyperlink.target:
+                links[str(c_idx)] = str(c_val.hyperlink.target)
+
+        raw_rows.append(vals)
+        raw_formulas.append(frms)
+
+        if r_idx == 4:
+            headers = [str(h) if h is not None else f"col_{i + 1}" for i, h in enumerate(vals)]
+
+        doc: Dict[str, Any] = {
+            "excel_row": r_idx,
+            "sheet_name": sheet_name,
+            "cells": vals,
+            "formulas": frms,
+            "hyperlinks": links,
+        }
+        if r_idx >= 5 and headers:
+            doc["columns"] = {headers[i]: vals[i] for i in range(max_col)}
+        row_docs.append(doc)
+
+    wb_val.close()
+    wb_frm.close()
+
+    n_rows_inserted = _insert_chunked(
+        mongo_data_service.db["hcmc_official_cases_raw_rows"],
+        row_docs,
+        chunk_size=500,
+    )
+    mongo_data_service.db["backup_metadata"].replace_one(
+        {"dataset": "hcmc_official_cases_raw_rows"},
+        {
+            "dataset": "hcmc_official_cases_raw_rows",
+            "collection": "hcmc_official_cases_raw_rows",
+            "row_count": n_rows_inserted,
+            "max_column": max_col,
+            "headers": headers,
+            "file_sha256": bin_info["sha256"],
+            "last_backup": datetime.now().isoformat(),
+            "status": "SUCCESS",
+        },
+        upsert=True,
+    )
+
+    parsed = hcmc_official_cases_service.load_hcmc_official_excel(xlsx_path)
+    serialized_months = {
+        f"{int(y):04d}-{int(m):02d}": rec
+        for (y, m), rec in (parsed.get("months") or {}).items()
+    }
+    hcdc_payload = {
+        "months": serialized_months,
+        "years": parsed.get("years") or [],
+        "max_monthly_cases": parsed.get("max_monthly_cases") or 0,
+        "headers": headers,
+        "raw_rows": raw_rows,
+        "raw_formulas": raw_formulas,
+        "file_sha256": bin_info["sha256"],
+        "file_size_bytes": bin_info["size_bytes"],
+        "gridfs_filename": "sot_xuat_huyet_tphcm_tuan_thang_gop_2023_2026.xlsx",
+        "source_path": "mongodb://hcmc_official_cases/hcmc_official_2023_2026",
+    }
+    ok_hcdc = mongo_data_service.save_json_document(
+        "hcmc_official_2023_2026",
+        hcdc_payload,
+        collection_name="hcmc_official_cases",
+    )
+    if not ok_hcdc:
+        raise RuntimeError("Lỗi backup hcmc_official_cases")
+
+    print(
+        f"  [hcmc_official_verbatim] sha256={bin_info['sha256'][:12]}..., "
+        f"size={bin_info['size_bytes']}B, rows={n_rows_inserted}x{max_col}, months={len(serialized_months)}"
+    )
+    return {
+        "months": len(serialized_months),
+        "raw_rows": n_rows_inserted,
+        "max_column": max_col,
+        "file_sha256": bin_info["sha256"],
+        "file_size_bytes": bin_info["size_bytes"],
+    }
+
+
+def verify_hcmc_official_verbatim(xlsx_path: Path) -> Tuple[bool, List[str]]:
+    """Kiểm chứng 100% round-trip byte-for-byte và từng ô 266x17 của file Excel TP.HCM."""
+    errors: List[str] = []
+    expected_bytes = xlsx_path.read_bytes()
+    expected_sha = hashlib.sha256(expected_bytes).hexdigest()
+
+    grid_bytes = mongo_data_service.load_binary_file("sot_xuat_huyet_tphcm_tuan_thang_gop_2023_2026.xlsx")
+    if grid_bytes is None:
+        errors.append("Không đọc được file nhị phân từ GridFS")
+    else:
+        got_sha = hashlib.sha256(grid_bytes).hexdigest()
+        if got_sha != expected_sha or len(grid_bytes) != len(expected_bytes):
+            errors.append(
+                f"Sai lệch GridFS binary: sha={got_sha} (expected {expected_sha}), len={len(grid_bytes)} (expected {len(expected_bytes)})"
+            )
+
+    wb_val = openpyxl.load_workbook(xlsx_path, data_only=True)
+    wb_frm = openpyxl.load_workbook(xlsx_path, data_only=False)
+    ws_val = wb_val["Sốt xuất huyết TP.HCM"]
+    ws_frm = wb_frm["Sốt xuất huyết TP.HCM"]
+    max_row, max_col = ws_val.max_row, ws_val.max_column
+
+    db_rows = list(
+        mongo_data_service.db["hcmc_official_cases_raw_rows"]
+        .find({}, {"_id": 0})
+        .sort("excel_row", 1)
+    )
+    if len(db_rows) != max_row:
+        errors.append(f"hcmc_official_cases_raw_rows có {len(db_rows)} dòng (expected {max_row})")
+    else:
+        for r_idx in range(1, max_row + 1):
+            db_r = db_rows[r_idx - 1]
+            if db_r.get("excel_row") != r_idx:
+                errors.append(f"Sai excel_row tại vị trí {r_idx}: {db_r.get('excel_row')}")
+                break
+            exp_vals = [_cell_to_verbatim_json(ws_val.cell(r_idx, c).value) for c in range(1, max_col + 1)]
+            exp_frms = [_cell_to_verbatim_json(ws_frm.cell(r_idx, c).value) for c in range(1, max_col + 1)]
+            if db_r.get("cells") != exp_vals:
+                errors.append(f"Sai lệch giá trị cells tại dòng {r_idx}")
+                break
+            if db_r.get("formulas") != exp_frms:
+                errors.append(f"Sai lệch công thức formulas tại dòng {r_idx}")
+                break
+
+    wb_val.close()
+    wb_frm.close()
+
+    hcdc_doc = mongo_data_service.load_json_document(
+        "hcmc_official_2023_2026",
+        collection_name="hcmc_official_cases",
+    )
+    if not isinstance(hcdc_doc, dict):
+        errors.append("Thiếu hcmc_official_cases/hcmc_official_2023_2026")
+    else:
+        rr = hcdc_doc.get("raw_rows") or []
+        if len(rr) != max_row:
+            errors.append(f"hcmc_official_2023_2026.raw_rows có {len(rr)} dòng (expected {max_row})")
+        elif len(rr[3]) != max_col:
+            errors.append(f"hcmc_official_2023_2026.raw_rows[3] có {len(rr[3])} cột (expected {max_col})")
+
+    return len(errors) == 0, errors
+
+
 def migrate_raw_group() -> Dict[str, Any]:
     """Group 1: Tổng hợp, ẩn danh PII và nạp toàn bộ Excel trong data/raw/."""
     raw_dir = paths.RAW_DATA_DIR
@@ -209,45 +406,13 @@ def migrate_raw_group() -> Dict[str, Any]:
     summary["raw_sxh_2026"] = len(sxh26_df)
     print(f"  [raw_sxh_2026] {len(sxh26_df)} rows")
 
-    # 1D. Bảng tuần/tháng chính thức TP.HCM 2023-2026 + raw_rows cho data_pipeline
+    # 1D. Bảng tuần/tháng chính thức TP.HCM 2023-2026 (nguyên vẹn 100%)
     hcdc_xlsx = paths.HCMC_OFFICIAL_CASES_XLSX
-    parsed = hcmc_official_cases_service.load_hcmc_official_excel(hcdc_xlsx)
-    serialized_months = {
-        f"{int(y):04d}-{int(m):02d}": rec
-        for (y, m), rec in (parsed.get("months") or {}).items()
-    }
-    wb = openpyxl.load_workbook(hcdc_xlsx, data_only=True)
-    ws = wb["Sốt xuất huyết TP.HCM"]
-    raw_rows: List[List[Any]] = []
-    for r_idx in range(1, ws.max_row + 1):
-        row_out = []
-        for c_idx in range(1, 16):
-            v = ws.cell(r_idx, c_idx).value
-            if isinstance(v, (datetime, date)):
-                row_out.append(v.isoformat())
-            elif isinstance(v, float) and (math.isnan(v) or math.isinf(v)):
-                row_out.append(None)
-            else:
-                row_out.append(v)
-        raw_rows.append(row_out)
-    wb.close()
-
-    hcdc_payload = {
-        "months": serialized_months,
-        "years": parsed.get("years") or [],
-        "max_monthly_cases": parsed.get("max_monthly_cases") or 0,
-        "source_path": f"mongodb://hcmc_official_cases/hcmc_official_2023_2026",
-        "raw_rows": raw_rows,
-    }
-    ok_hcdc = mongo_data_service.save_json_document(
-        "hcmc_official_2023_2026",
-        hcdc_payload,
-        collection_name="hcmc_official_cases",
-    )
-    if not ok_hcdc:
-        raise RuntimeError("Lỗi backup hcmc_official_cases")
-    summary["hcmc_official_2023_2026"] = {"months": len(serialized_months), "raw_rows": len(raw_rows)}
-    print(f"  [hcmc_official_2023_2026] {len(serialized_months)} months, {len(raw_rows)} raw_rows")
+    if not hcdc_xlsx.exists():
+        alt_hcdc = paths.PROCESSED_DIR / "sot_xuat_huyet_tphcm_tuan_thang_gop_2023_2026.xlsx"
+        if alt_hcdc.exists():
+            hcdc_xlsx = alt_hcdc
+    summary["hcmc_official_2023_2026"] = migrate_hcmc_official_excel_verbatim(hcdc_xlsx)
 
     return summary
 
@@ -545,6 +710,11 @@ def main() -> int:
         action="store_true",
         help="Xóa toàn bộ nội dung trong data/ SAU KHI mọi kiểm tra xác thực trên MongoDB thành công.",
     )
+    parser.add_argument(
+        "--official-only",
+        action="store_true",
+        help="Chỉ đẩy nguyên vẹn file số liệu thực tế TP.HCM (sot_xuat_huyet_tphcm_tuan_thang_gop_2023_2026.xlsx) và hcmc_experiment_v2_summary.json (nếu có).",
+    )
     args = parser.parse_args()
 
     print("=" * 70)
@@ -555,6 +725,52 @@ def main() -> int:
         print(f"❌ Không thể kết nối MongoDB: {mongo_data_service._connection_error}")
         return 1
     print(f"✅ Đã kết nối MongoDB database: '{mongo_data_service.db_name}'")
+
+    if args.official_only:
+        cand_paths = [
+            paths.PROCESSED_DIR / "sot_xuat_huyet_tphcm_tuan_thang_gop_2023_2026.xlsx",
+            paths.HCMC_OFFICIAL_CASES_XLSX,
+        ]
+        official_xlsx = next((p for p in cand_paths if p.exists()), None)
+        if official_xlsx is None:
+            print("❌ Không tìm thấy sot_xuat_huyet_tphcm_tuan_thang_gop_2023_2026.xlsx trong data/processed/ hoặc data/raw/.")
+            return 1
+        print(f"\n[1/3] Đang đẩy nguyên vẹn 100% file thực tế: {official_xlsx} ...")
+        migrate_hcmc_official_excel_verbatim(official_xlsx)
+
+        v2_path = paths.HCMC_EXPERIMENT_V2_SUMMARY_JSON
+        v2_local = None
+        if v2_path.exists():
+            print(f"[2/3] Đang đồng bộ nguyên vẹn {v2_path.name} lên MongoDB...")
+            v2_local = json.loads(v2_path.read_text(encoding="utf-8"))
+            if not mongo_data_service.save_json_document("hcmc_experiment_v2_summary", v2_local):
+                print("❌ Lỗi lưu hcmc_experiment_v2_summary lên MongoDB!")
+                return 1
+            print(f"  [hcmc_experiment_v2_summary] generated_at={v2_local.get('generated_at')}")
+
+        print("[3/3] Đang kiểm chứng 100% round-trip (SHA-256 + từng ô 266x17 + v2 JSON)...")
+        ok_verb, errs_verb = verify_hcmc_official_verbatim(official_xlsx)
+        if v2_local is not None:
+            v2_remote = mongo_data_service.load_json_document("hcmc_experiment_v2_summary")
+            if v2_remote != v2_local:
+                ok_verb = False
+                errs_verb.append("hcmc_experiment_v2_summary trên MongoDB không khớp file local")
+
+        ok_all, errs_all = verify_migration()
+        all_errs = errs_verb + errs_all
+        if not (ok_verb and ok_all):
+            print("❌ Xác thực THẤT BẠI! Giữ nguyên file local. Chi tiết:")
+            for e in all_errs:
+                print("  -", e)
+            return 1
+
+        print("✅ Xác thực nguyên vẹn 100% THÀNH CÔNG (SHA-256 + 266x17 cell-by-cell match)!")
+        if args.delete_local:
+            print("\n[CLEANUP] Đang xóa toàn bộ file và thư mục con trong data/...")
+            removed = delete_local_data_contents()
+            remaining = list(paths.DATA_DIR.rglob("*")) if paths.DATA_DIR.exists() else []
+            print(f"✅ Đã xóa {removed} mục gốc trong data/. Số mục còn lại trong data/: {len(remaining)}")
+        return 0
 
     if not paths.DATA_DIR.exists() or not any(paths.DATA_DIR.iterdir()):
         print("⚠️ Thư mục data/ không tồn tại hoặc đã trống.")

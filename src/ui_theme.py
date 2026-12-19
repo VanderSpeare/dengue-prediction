@@ -345,9 +345,9 @@ def style_fig(fig):
             template="plotly_dark" if night else "plotly_white",
             paper_bgcolor="rgba(0,0,0,0)",
             plot_bgcolor="rgba(0,0,0,0)",
-            font=dict(size=15, color=text),
-            title_font=dict(size=18, color=text),
-            legend=dict(font=dict(size=14, color=text)),
+            font=dict(size=13, color=text),
+            title_font=dict(size=17, color=text),
+            legend=dict(font=dict(size=11.5, color=text)),
         )
         fig.update_xaxes(gridcolor=grid, tickfont=dict(color=text), title_font=dict(color=text))
         fig.update_yaxes(gridcolor=grid, tickfont=dict(color=text), title_font=dict(color=text))

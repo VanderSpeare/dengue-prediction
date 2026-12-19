@@ -84,7 +84,7 @@ def render_hcdc_login_page(hcdc_container) -> None:
 
                 show_pw = st.checkbox("👁️ Hiện mật khẩu", key="hcdc_login_show_pw")
                 with st.form("hcdc_split_login_form", clear_on_submit=False):
-                    u_name = st.text_input("Tên đăng nhập công vụ", placeholder="VD: bs_nguyenvana")
+                    u_name = st.text_input("Tên đăng nhập công vụ", placeholder="Nhập tên đăng nhập...")
                     u_pass = st.text_input(
                         "Mật khẩu",
                         type="default" if show_pw else "password",
@@ -137,13 +137,6 @@ def render_hcdc_login_page(hcdc_container) -> None:
                                         target="Cổng HCDC",
                                     )
                                 st.warning(f"⚠️ Sai tên đăng nhập hoặc mật khẩu (Lần thử {fails}/5). Vui lòng kiểm tra lại.")
-
-                with st.expander("ℹ️ Tài khoản thử nghiệm HCDC", expanded=False):
-                    st.markdown(
-                        "- **BS. Nguyễn Văn A**: `bs_nguyenvana` / `Bacsi@123`\n"
-                        "- **ThS.BS Trần Thị B**: `bs_tranthib` / `Bacsi@123`\n"
-                        "- **BS. Lê Hoàng C**: `bs_lehoangc` / `Bacsi@123`"
-                    )
 
                 if st.button("← Quay lại trang dành cho Người dân", key="hcdc_login_back_bottom", use_container_width=True):
                     st.session_state["active_view"] = "public"

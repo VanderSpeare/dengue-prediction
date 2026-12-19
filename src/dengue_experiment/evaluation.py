@@ -55,6 +55,12 @@ STOCHASTIC_MODELS = {"MLPRegressor", "XGBoost Regressor", "RandomForestRegressor
 def build_ml_model(name: str, seed: int = RANDOM_STATE) -> Any:
     """Khởi tạo một mô hình ML cụ thể với seed xác định."""
     if name == "Ridge Regression":
+        # Ridge Regression (Hồi quy tuyến tính điều chuẩn L2):
+        # 1) Gói StandardScaler + Ridge vào Pipeline để fit scaler CHỈ trên tập train từng fold (tránh rò rỉ dữ liệu).
+        # 2) StandardScaler đưa các biến khác thang đo (log_inc_lag1/2, month_sin/cos, rain_lag1) về mean=0, std=1
+        #    giúp hình phạt L2 (alpha * ||w||_2^2) tác động công bằng lên mọi hệ số.
+        # 3) Ridge(alpha=5.0) tối ưu: sum((y - y_hat)^2) + 5.0 * sum(w_j^2), co nhỏ trọng số các biến có đa cộng tuyến
+        #    nên rất ổn định trên chuỗi dịch tễ ngắn (N ~ 28 tháng).
         return Pipeline([("scaler", StandardScaler()), ("model", Ridge(alpha=5.0))])
     if name == "SVR (RBF)":
         return Pipeline([("scaler", StandardScaler()), ("model", SVR(kernel="rbf", C=3.0, epsilon=0.05))])
@@ -64,6 +70,15 @@ def build_ml_model(name: str, seed: int = RANDOM_STATE) -> Any:
             ("model", MLPRegressor(hidden_layer_sizes=(16,), alpha=2.0, max_iter=3000, random_state=seed)),
         ])
     if name == "XGBoost Regressor":
+        # XGBoost Regressor (Extreme Gradient Boosting - GBDT):
+        # - Xây dựng tuần tự 80 cây hồi quy nông (max_depth=3); mỗi cây học gradient bậc 1 & bậc 2 của phần dư
+        #   trước đó để tối ưu sai số bình phương có điều chuẩn trên trọng số lá.
+        # - Cây quyết định chia theo ngưỡng nên KHÔNG cần StandardScaler.
+        # - Bộ siêu tham số kiềm chế overfitting cho mẫu nhỏ:
+        #   * learning_rate=0.05: thu nhỏ bước cộng của mỗi cây (shrinkage).
+        #   * subsample=0.8 & colsample_bytree=0.8: lấy mẫu ngẫu nhiên 80% dòng/cột mỗi cây -> tạo tính ngẫu nhiên
+        #     nên mô hình thuộc STOCHASTIC_MODELS và được chạy đa seed (10 seeds).
+        #   * reg_alpha=0.5 (phạt L1), reg_lambda=2.0 (phạt L2 trên lá): giữ cấu trúc cây gọn, tránh khớp nhiễu.
         return xgb.XGBRegressor(
             n_estimators=80,
             max_depth=3,
@@ -106,18 +121,19 @@ def _fit_ml_model(
         rng = np.random.default_rng(seed + 7919)
         idx = rng.choice(len(y_tr), size=len(y_tr), replace=True, p=probs)
         model.fit(x_tr[idx], y_tr[idx])
+    # Khi bật sample_weight (trọng số nghịch đảo phương sai cho tháng thiếu tuần/ước lượng):
+    # - Ridge nằm trong Pipeline nên phải truyền qua cú pháp bước con `model__sample_weight=sw`.
+    # - XGBoost Regressor đứng độc lập nên nhận trực tiếp `sample_weight=sw` (nhánh else).
     elif isinstance(model, Pipeline):
         model.fit(x_tr, y_tr, model__sample_weight=sw)
     else:
         model.fit(x_tr, y_tr, sample_weight=sw)
     return model
 
-
 def _cases_from_log_inc(log_inc: np.ndarray, df_sub: pd.DataFrame) -> np.ndarray:
     pop = df_sub["population"].to_numpy(dtype=float)
     n_w = df_sub["n_weeks"].to_numpy(dtype=float)
     return np.exp(np.asarray(log_inc, dtype=float)) * (pop / 100_000.0) * n_w
-
 
 def _compute_metrics(
     yt_c: np.ndarray,
@@ -162,6 +178,7 @@ def _recursive_ml_fold(
     features: List[str],
 ) -> np.ndarray:
     """Dự báo đệ quy đa bước trong phạm vi một fold CV/Holdout (cập nhật lag1/lag2 bằng giá trị dự báo)."""
+    # Khởi tạo bộ đệm từ 2 tháng thực cuối cùng của tập train (log(inc_pw)); dùng chung cho cả Ridge và XGBoost.
     buf = list(f_tr["y_log_inc"].to_numpy(dtype=float)[-2:])
     preds: List[float] = []
     for row in f_va.itertuples():
@@ -173,6 +190,7 @@ def _recursive_ml_fold(
                 vec.append(buf[-2])
             else:
                 vec.append(float(getattr(row, col)))
+        # Dự báo 1 bước trên thang log(inc_pw) rồi đẩy ngược vào buf để làm lag1/lag2 cho bước tiếp theo.
         p = float(model.predict(np.asarray([vec], dtype=float))[0])
         preds.append(p)
         buf.append(p)
@@ -317,6 +335,10 @@ def evaluate_cv_benchmark(
         }
 
     # 2) 5 Mô hình ML (đa seed với mô hình ngẫu nhiên)
+    # - Ridge Regression là thuật toán tất định (không nằm trong STOCHASTIC_MODELS) -> chỉ chạy 1 seed
+    #   (trừ khi label_noise_mc=True để mô phỏng nhiễu nhãn Monte Carlo).
+    # - XGBoost Regressor thuộc STOCHASTIC_MODELS (do subsample/colsample_bytree) -> chạy đủ 10 seeds
+    #   để tính mean ± std và lấy trung bình dự báo OOF.
     for m_name in ML_MODEL_NAMES:
         run_seeds = list(seeds) if (m_name in STOCHASTIC_MODELS or label_noise_mc) else [seeds[0]]
         seed_metrics_real: List[Dict[str, float]] = []
@@ -347,6 +369,9 @@ def evaluate_cv_benchmark(
                 mdl = build_ml_model(m_name, seed=sd)
                 _fit_ml_model(m_name, mdl, x_tr, y_tr, sample_weight=sw, seed=sd)
 
+                # Mỗi fold CV đánh giá cả hai chế độ trên thang log(inc_pw) trước khi quy đổi về số ca:
+                # - lp1 (1-step): dự báo dùng lag1/lag2 thực tế có sẵn trong f_va.
+                # - lph (h-step): dự báo đệ quy tự cập nhật lag1/lag2 bằng giá trị dự báo trước đó.
                 lp1 = mdl.predict(f_va[features].to_numpy(dtype=float))
                 lph = _recursive_ml_fold(mdl, f_tr, f_va, features)
 
@@ -860,7 +885,8 @@ def compute_xai_suite(
         _fit_ml_model(m_name, mdl, x_arr, y_arr, seed=seeds[0])
         full_ml_models[m_name] = mdl
 
-    # TreeSHAP XGBoost
+    # TreeSHAP XGBoost: dùng thuật toán TreeSHAP tích hợp sẵn trong Booster (pred_contribs=True)
+    # để tính chính xác giá trị Shapley theo đường đi trên từng cây; cột cuối là xgb_base (expected value).
     xgb_full = full_ml_models["XGBoost Regressor"]
     dmat_all = xgb.DMatrix(x_arr, feature_names=features)
     xgb_contribs = xgb_full.get_booster().predict(dmat_all, pred_contribs=True)
@@ -868,7 +894,8 @@ def compute_xai_suite(
     xgb_base = float(xgb_contribs[0, -1])
     assert np.allclose(xgb_shap.sum(axis=1) + xgb_base, xgb_full.predict(x_arr), atol=1e-4), "TreeSHAP không bảo toàn tổng."
 
-    # LinearSHAP Ridge
+    # LinearSHAP Ridge: với mô hình tuyến tính trên không gian chuẩn hóa z = scaler.transform(X),
+    # đóng góp Shapley chính xác của biến j bằng (z_j - E[z_j]) * w_j và nền là intercept + E[z] @ w.
     ridge_full = full_ml_models["Ridge Regression"]
     z_all = ridge_full.named_steps["scaler"].transform(x_arr)
     z_mean = z_all.mean(axis=0)
@@ -1101,7 +1128,9 @@ def forecast_recursive_with_log_pi(
         all_forecasts[b_name] = pd.DataFrame(step_rows)
         seed_log_std_by_model[b_name] = [0.0] * len(forecast_targets)
 
-    # 5 ML models
+    # 5 ML models: dự báo đệ quy 3 tháng tương lai trên toàn bộ df_clean.
+    # Ridge chạy 1 seed (seed_log_std=0); XGBoost chạy 10 seeds rồi lấy trung bình log(inc_pw)
+    # và dùng độ lệch chuẩn đa seed (std_logs) cộng vào sai số khoảng dự báo Student-t PI.
     for m_name in ML_MODEL_NAMES:
         run_seeds = list(seeds) if m_name in STOCHASTIC_MODELS else [seeds[0]]
         log_matrix: List[List[float]] = []
@@ -1133,6 +1162,7 @@ def forecast_recursive_with_log_pi(
                 feat_rows_sd.append(r_dict)
                 x_step = np.asarray([[r_dict[c] for c in features]], dtype=float)
                 z_hat = float(mdl.predict(x_step)[0])
+                # Quy đổi ngược từ tỷ suất log(inc_pw) về số ca dự báo: exp(z_hat) * (dân số / 100.000) * số tuần ISO
                 c_hat = float(np.exp(z_hat) * (pop_yr / 100_000.0) * n_w)
                 buf.append(z_hat)
                 logs_sd.append(z_hat)
@@ -1260,7 +1290,9 @@ def forecast_recursive_with_log_pi(
     best_fc["advisory_note"] = advisory_notes
     best_fc["date"] = pd.to_datetime(dict(year=best_fc["year"], month=best_fc["month"], day=1)) + pd.offsets.MonthEnd(0)
 
-    # Local SHAP cho 3 tháng dự báo
+    # Local SHAP cho 3 tháng dự báo:
+    # - Nếu best_model_name là XGBoost Regressor -> giải thích bằng TreeSHAP trên đặc trưng dự báo 3 tháng.
+    # - Nếu best_model_name là Ridge Regression (mặc định thực nghiệm) -> giải thích bằng LinearSHAP trên z_fc.
     fc_xgb_x = fc_feature_rows["XGBoost Regressor"][features].to_numpy(dtype=float)
     fc_xgb_contribs = xai_bundle["full_ml_models"]["XGBoost Regressor"].get_booster().predict(
         xgb.DMatrix(fc_xgb_x, feature_names=features), pred_contribs=True

@@ -11,6 +11,7 @@ Cung cấp cơ chế:
 import os
 import sys
 import gzip
+import hashlib
 import json
 import math
 import logging
@@ -530,6 +531,67 @@ class MongoDataService:
                 return json.loads(Path(local_path).read_text(encoding="utf-8"))
             except Exception as e:
                 logger.warning(f"Lỗi đọc local GeoJSON '{local_path}': {e}")
+        return None
+
+    def save_binary_file(
+        self,
+        filename: str,
+        data_bytes: bytes,
+        content_type: str = "application/octet-stream",
+        metadata: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """Lưu nguyên vẹn file nhị phân (byte-for-byte) vào MongoDB GridFS kèm SHA-256."""
+        if not self.is_connected or self.db is None:
+            raise RuntimeError("MongoDB chưa kết nối để lưu GridFS binary.")
+        if self.fs is None:
+            self.fs = gridfs.GridFS(self.db)
+
+        sha256 = hashlib.sha256(data_bytes).hexdigest()
+        for old_file in self.fs.find({"filename": filename}):
+            self.fs.delete(old_file._id)
+
+        meta = {
+            **(metadata or {}),
+            "sha256": sha256,
+            "size_bytes": len(data_bytes),
+            "updated_at": datetime.now().isoformat(),
+        }
+        self.fs.put(
+            data_bytes,
+            filename=filename,
+            contentType=content_type,
+            metadata=meta,
+        )
+        self.db["backup_metadata"].replace_one(
+            {"dataset": f"gridfs::{filename}"},
+            {
+                "dataset": f"gridfs::{filename}",
+                "collection": "fs.files",
+                "filename": filename,
+                "sha256": sha256,
+                "size_bytes": len(data_bytes),
+                "last_backup": datetime.now().isoformat(),
+                "status": "SUCCESS",
+            },
+            upsert=True,
+        )
+        logger.info(
+            f"Đã lưu binary '{filename}' vào MongoDB GridFS ({len(data_bytes)}B, sha256={sha256[:12]}...)."
+        )
+        return {"filename": filename, "sha256": sha256, "size_bytes": len(data_bytes)}
+
+    def load_binary_file(self, filename: str) -> Optional[bytes]:
+        """Đọc nguyên vẹn file nhị phân từ MongoDB GridFS."""
+        if not self.is_connected or self.db is None:
+            return None
+        try:
+            if self.fs is None:
+                self.fs = gridfs.GridFS(self.db)
+            grid_out = self.fs.find_one({"filename": filename})
+            if grid_out is not None:
+                return grid_out.read()
+        except Exception as e:
+            logger.warning(f"Lỗi đọc binary '{filename}' từ GridFS: {e}")
         return None
 
 

@@ -80,12 +80,9 @@ def render_top_navbar(
     hcdc_page: str = "overview",
 ) -> None:
     """Render fixed responsive navigation bar for citizen or HCDC officer views."""
-    large_on = bool(st.session_state.get("large_font_mode", False))
-    a_plus_label = "✅ A+ Đang bật" if large_on else "🔍 Chữ lớn A+"
-
     with navbar_container:
         if view_mode == "hcdc_login":
-            c_brand, c_font, c_back = st.columns([4.5, 1.5, 2.0], gap="small")
+            c_brand, c_back = st.columns([6.0, 2.0], gap="small")
             with c_brand:
                 st.markdown(
                     """
@@ -99,10 +96,6 @@ def render_top_navbar(
                     """,
                     unsafe_allow_html=True,
                 )
-            with c_font:
-                if st.button(a_plus_label, key="nav_font_hcdc_login", use_container_width=True):
-                    st.session_state["large_font_mode"] = not large_on
-                    st.rerun()
             with c_back:
                 if st.button("← Quay lại trang người dân", key="nav_back_public_login", use_container_width=True):
                     st.session_state["active_view"] = "public"
@@ -175,7 +168,7 @@ def render_top_navbar(
             return
 
         # Citizen Public Top Bar
-        c_brand, c_links, c_font, c_115 = st.columns([1.9, 4.3, 1.35, 1.45], gap="small")
+        c_brand, c_links, c_login = st.columns([1.9, 5.1, 2.0], gap="small")
         with c_brand:
             st.markdown(
                 """
@@ -202,15 +195,10 @@ def render_top_navbar(
                 """,
                 unsafe_allow_html=True,
             )
-        with c_font:
-            if st.button(a_plus_label, key="btn_toggle_large_font", use_container_width=True):
-                st.session_state["large_font_mode"] = not large_on
+        with c_login:
+            if st.button("🔐 Đăng nhập cán bộ", key="btn_nav_hcdc_login", type="primary", use_container_width=True):
+                st.session_state["active_view"] = "hcdc_login"
                 st.rerun()
-        with c_115:
-            st.markdown(
-                '<a class="dw-call-115-btn" href="tel:115">📞 Gọi 115</a>',
-                unsafe_allow_html=True,
-            )
 
 
 # =============================================================================
@@ -533,7 +521,7 @@ def render_map_bottom_legend_cards() -> None:
             <p>Vòng tròn cam đỏ tổng ca TP.HCM đến tuần hiện tại/cuối tháng kèm điểm nóng % tăng/giảm, quét <strong>Radar 500m/1km</strong>, hỏi <strong>AI Gemini</strong> hoặc ghim phản ánh.</p>
           </div>
           <div class="dw-legend-card">
-            <h4>💬 Ghim &amp; Bình luận kiểu X</h4>
+            <h4>💬 Ghim &amp; Bình luận cộng đồng</h4>
             <p>Phản ánh tạo trên OpenStreetMap; tự động đóng góp trọng số cảnh báo 2026 và có thể khoanh vùng 3711 trực tiếp trên ArcGIS.</p>
           </div>
         </div>
@@ -567,7 +555,7 @@ def render_social_x_feed(
         """
         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
           <div>
-            <h3 style="margin:0;font-weight:800;color:#0F172A;">💬 Cộng đồng phản ánh &amp; Đánh giá (Giao diện kiểu X)</h3>
+            <h3 style="margin:0;font-weight:800;color:#0F172A;">💬 Cộng đồng phản ánh &amp; Đánh giá</h3>
             <p style="margin:2px 0 0 0;color:#475569;font-size:16px;">Nhấn vào <strong>Bình luận</strong> ở mỗi bài ghim để tải các đánh giá hữu ích nhất từ người dân &amp; cán bộ y tế.</p>
           </div>
         </div>
@@ -581,7 +569,7 @@ def render_social_x_feed(
     with c_sort:
         feed_sort = st.selectbox(
             "Sắp xếp bài phản ánh",
-            ["Hữu ích nhất (Top Rated)", "Mới nhất", "Nhiều bình luận nhất"],
+            ["Hữu ích nhất", "Mới nhất", "Nhiều bình luận nhất"],
             key="x_feed_sort_mode",
         )
     with c_stat:
@@ -744,7 +732,7 @@ def render_social_x_feed(
                 with cs_2:
                     r_sort = st.selectbox(
                         "Xếp bình luận",
-                        ["Top Rated (Hữu ích nhất)", "Mới nhất"],
+                        ["Hữu ích nhất", "Mới nhất"],
                         key=f"x_reply_sort_{pid}",
                         label_visibility="collapsed",
                     )
@@ -944,23 +932,5 @@ def render_handbook_and_footer(handbook_container, footer_container) -> None:
                     st.markdown(f"**{q_txt}**\n\n{a_txt}")
 
     with footer_container:
-        st.markdown(
-            """
-            <div class="dw-hcdc-dark-bar">
-              <div>
-                <div style="font-size:20px;font-weight:800;color:#FFFFFF;">🛡️ Dành cho cán bộ y tế HCDC</div>
-                <div style="font-size:15px;color:#CBD5E1;margin-top:4px;">
-                  Đăng nhập tài khoản công vụ để duyệt phản ánh bản đồ, điều phối đội phun thuốc và xuất báo cáo Excel/PDF/GeoJSON.
-                </div>
-              </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-        fc1, fc2 = st.columns([3.5, 1.5], gap="small")
-        with fc1:
-            st.caption("© 2026 Hệ thống Giám sát & Dự báo Dịch Sốt xuất huyết TP.HCM · Hỗ trợ đa nền tảng Desktop / Tablet / Mobile.")
-        with fc2:
-            if st.button("🔐 Đăng nhập cán bộ HCDC", key="btn_footer_hcdc_login", type="primary", use_container_width=True):
-                st.session_state["active_view"] = "hcdc_login"
-                st.rerun()
+        st.markdown("---")
+        st.caption("© 2026 Hệ thống Giám sát & Dự báo Dịch Sốt xuất huyết TP.HCM.")

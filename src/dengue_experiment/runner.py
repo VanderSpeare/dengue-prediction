@@ -16,6 +16,11 @@ import pandas as pd
 
 from src import paths
 
+try:
+    from src.mongo_data_service import mongo_data_service
+except ImportError:
+    mongo_data_service = None
+
 from .config import (
     CV_STEP_MONTHS,
     FEATURE_SELECTION_RATIONALE,
@@ -516,12 +521,19 @@ def build_and_export_summary(
         "cv_oof_detail": cv_res["oof_detail_df"].drop(columns=["date"]).to_dict("records"),
     }
 
+    safe_payload = to_json_safe(summary_payload)
     if output_json_path is not None:
         output_json_path.parent.mkdir(parents=True, exist_ok=True)
         output_json_path.write_text(
-            json.dumps(to_json_safe(summary_payload), ensure_ascii=False, indent=2),
+            json.dumps(safe_payload, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
         assert output_json_path.exists(), "Không xuất được file JSON tổng hợp."
+
+    if mongo_data_service is not None and getattr(mongo_data_service, "is_connected", False):
+        try:
+            mongo_data_service.save_json_document("hcmc_experiment_v2_summary", safe_payload)
+        except Exception:
+            pass
 
     return summary_payload

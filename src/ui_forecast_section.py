@@ -65,8 +65,8 @@ def render_forecast_and_comparison_section(
         st.markdown('<div id="sec-du-bao"></div>', unsafe_allow_html=True)
         kaf_layout.render_section_header(
             "3",
-            "Tổng hợp Sơ đồ & Dự báo 4 Trụ cột Dịch tễ",
-            "Tổng hợp đầy đủ 23 sơ đồ tương tác (Pha 2 → Pha 6: HCDC · Dân số · Khí hậu đồng nhất 13 trạm · GIS Ngập lụt · EDA · 10 Mô hình · Nhạy cảm · XAI/SHAP) & phân tích chuyên gia dịch tễ Gemini.",
+            "Tổng hợp Sơ đồ & Dự báo Dịch tễ",
+            "Tổng hợp đầy đủ 23 biểu đồ tương tác (HCDC · Dân số · Khí hậu đồng nhất 13 trạm · GIS Ngập lụt · Phân tích tương quan · Đối chứng mô hình & XAI/SHAP) và phân tích chuyên gia dịch tễ Gemini.",
             anchor="sec-du-bao-head",
         )
 
@@ -94,7 +94,7 @@ def render_forecast_and_comparison_section(
                 st.rerun()
         with r1_3:
             if st.button(
-                "🧹 Xử lý dữ liệu (Pha 2–4)",
+                "🧹 Xử lý & Khám phá dữ liệu",
                 key="fc_mode_processing",
                 type="primary" if cur_mode == "processing" else "secondary",
                 use_container_width=True,
@@ -194,6 +194,8 @@ def _render_3month_kpis(
         cv_mape = float(v2_snap.get("cv_real_mape_pct", v2_snap.get("combined_mape_pct", 0.0)))
         cv_std = float(v2_snap.get("cv_real_mape_std", 0.0))
         cv_txt = f"Expanding CV MAPE: {cv_mape:.2f}%" + (f" (±{cv_std:.2f}%)" if cv_std > 0 else "")
+        gen_raw = str((experiment_summary or {}).get("generated_at") or "")
+        gen_chip = f'<span class="dw-v2-chip">🕒 Cập nhật: {_esc(gen_raw[:16].replace("T", " "))}</span>' if gen_raw else ""
         banner_html = (
             '<div class="dw-v2-banner">'
             f'<span class="dw-v2-chip dw-v2-chip--accent">🏆 Chọn theo CV: {_esc(v2_snap["best_model_name"])}</span>'
@@ -202,6 +204,7 @@ def _render_3month_kpis(
             '<span class="dw-v2-chip">🌦️ Khí hậu đồng nhất 13 trạm</span>'
             '<span class="dw-v2-chip">📐 Đặc trưng rút gọn S2 (5 biến)</span>'
             f'<span class="dw-v2-chip">⚠️ Ngưỡng tham khảo P75: {q75:.2f}/100k (≈{thr_h_4w} ca/4w)</span>'
+            f'{gen_chip}'
             "</div>"
         )
         st.markdown(banner_html, unsafe_allow_html=True)
@@ -310,6 +313,10 @@ def _render_forecast_main_view(
                 if local_rows:
                     with st.expander("📋 Xem bảng đóng góp Local SHAP chi tiết", expanded=False):
                         st.dataframe(pd.DataFrame(local_rows), use_container_width=True, hide_index=True)
+                occ_rows = experiment_summary.get("xai_local_occlusion_forecast") or []
+                if occ_rows:
+                    with st.expander("📋 Xem bảng Local Occlusion (độc lập mô hình)", expanded=False):
+                        st.dataframe(pd.DataFrame(occ_rows), use_container_width=True, hide_index=True)
 
         with col_r:
             with st.container(border=True):
@@ -323,9 +330,16 @@ def _render_forecast_main_view(
                             row_d[str(r.get("Tháng dự báo", ""))] = f"{_fmt_int(r.get('Ca dự báo'))} ({float(r.get('Tỷ suất inc_pw (/100k/tuần)', 0)):.1f}/100k)"
                         comp_rows.append(row_d)
                     st.dataframe(pd.DataFrame(comp_rows), use_container_width=True, hide_index=True)
+                spread_map = experiment_summary.get("model_spread_max_min") or {}
+                if spread_map:
+                    spread_txt = " · ".join(f"{k}: ×{float(v):.2f}" for k, v in spread_map.items())
+                    st.caption(f"📏 Tỷ lệ bất đồng đa mô hình (max/min): {spread_txt}")
+                clim_cav = ((experiment_summary.get("prediction_interval_meta") or {}).get("climate_caveat")) or ""
+                if clim_cav:
+                    st.caption(f"ℹ️ {clim_cav}")
 
                 st.markdown("##### 📍 Top 5 Quận/Huyện nguy cơ nền (2024–2025)")
-                st.caption("Hồ sơ `sxh2026.xlsx` ẩn danh địa chỉ nên phân rã quận/huyện theo nền 2024–2025.")
+                st.caption("Dữ liệu năm 2026 đã ẩn danh địa chỉ nên phân rã quận/huyện theo nền 2024–2025.")
                 top5_df = _extract_top5_districts(dist_pred_df, district_df)
                 if top5_df.empty:
                     st.info("Chưa có dữ liệu phân rã theo quận.")
@@ -354,6 +368,16 @@ def _render_forecast_main_view(
                         type="primary",
                         key="btn_dl_top5_districts_v2",
                     )
+        with st.container(border=True):
+            st.markdown("#### 🎓 Đánh giá Tổng hợp & Thảo luận Học thuật (Chấp nhận dữ liệu không hoàn hảo)")
+            st.markdown(
+                """
+- **Định vị kết quả:** Nghiên cứu thăm dò và chuẩn mực hóa quy trình trên chuỗi thực tế **35 tháng** (`24` tháng đủ + `10` tuần đại diện *Leave-Weeks-Out* `3,65%–8,80%` + `1` tháng khuyết `02/2026` từ phần dư tích lũy `3.966 ± 817 ca`).
+- **Tương quan xử lý dữ liệu ↔ mô hình:** Loại bỏ 11 tháng không đủ (`Complete-Only`) làm `Ridge CV Complete MAPE` tăng từ **15,85% → 21,22%** (`+5,37 điểm %`); giữ bản **Unweighted (`15,85%`)** làm mô hình chính thức để tránh phụ thuộc siêu tham số `sigma0`, dùng bảng 4 chế độ (`Weighted 15,00%` / `MC 16,01%`) làm bằng chứng độ vững.
+- **Đánh giá trung thực đa tầng:** Ở **1-step** (`n=11`), `Ridge (15,85%)` tương đương `Persistence (15,65%)` (`CI 95%` chứa `0`), và ở giai đoạn tiền sáp nhập (`N=15`) `Persistence (23,49%)` vẫn nhỉnh hơn `Ridge (26,67%)`. Tuy nhiên trên bài toán **dự báo đa bước `h-step` 1–3 tháng**, `Ridge (28,00%)` vượt xa `Persistence (61,75%)`, `ETS (61,90%)`, `ARIMA (64,22%)` và nhóm cây/phi tuyến (`XGBoost 44,26%`, `RF 40,85%`, `SVR 41,14%`).
+- **Tập đặc trưng gọn & PI thận trọng:** `S2_RainLag1 (5 biến, Max Exog VIF = 7,47)` giảm sai số `Ridge` từ `38,83%` (bộ 10 biến, `VIF = 38,21`) xuống `22,32%`; `PI 80%` rộng và cờ `near_threshold` (*"tham khảo"*) phản ánh trung thực độ bất định của mẫu ngắn `N=28` với `1` chu kỳ dịch lớn 2025.
+"""
+            )
     else:
         col_l, col_r = st.columns([1.6, 1.0], gap="large")
         with col_l:
@@ -419,7 +443,7 @@ def _render_chart_card_list(experiment_summary: Dict[str, Any], specs: list) -> 
 def _render_all_charts_hub_view(experiment_summary: Optional[Dict[str, Any]]) -> None:
     """Render all 23 notebook Plotly charts in one consolidated, pipeline-ordered view (charts + (!) headers only)."""
     if not experiment_summary:
-        st.info("Chưa tìm thấy dữ liệu tổng hợp `data/processed/hcmc_experiment_v2_summary.json`.")
+        st.info("Chưa có dữ liệu tổng hợp biểu đồ dịch tễ.")
         return
 
     groups = experiment_v2_service.get_all_chart_groups()
@@ -436,9 +460,9 @@ def _render_all_charts_hub_view(experiment_summary: Optional[Dict[str, Any]]) ->
         (
             '<div class="dw-v2-banner">'
             f'<span class="dw-v2-chip dw-v2-chip--accent">🗂️ Tổng hợp {total_charts} sơ đồ tương tác</span>'
-            f'<span class="dw-v2-chip">📊 {len(groups)} nhóm · Pha 2 → Pha 6</span>'
-            '<span class="dw-v2-chip">ℹ️ Chỉ hiển thị sơ đồ + giải thích (!)</span>'
-            '<span class="dw-v2-chip">📓 Nguồn: hcmc_dengue_forecasting_benchmark.ipynb</span>'
+            f'<span class="dw-v2-chip">📊 {len(groups)} nhóm phân tích</span>'
+            '<span class="dw-v2-chip">ℹ️ Bấm (!) trên mỗi biểu đồ để xem giải thích</span>'
+            '<span class="dw-v2-chip">📊 Nguồn: Dữ liệu dịch tễ TP.HCM (HCDC · Khí hậu · GIS)</span>'
             "</div>"
         ),
         unsafe_allow_html=True,
@@ -512,12 +536,12 @@ def _render_all_charts_hub_view(experiment_summary: Optional[Dict[str, Any]]) ->
 def _render_data_processing_v2_view(experiment_summary: Optional[Dict[str, Any]]) -> None:
     """Render Pha 2–4 & EDA data-processing views strictly as Plotly charts with (!) explanations."""
     if not experiment_summary:
-        st.info("Chưa tìm thấy dữ liệu xử lý `data/processed/hcmc_experiment_v2_summary.json`.")
+        st.info("Chưa có dữ liệu xử lý dịch tễ.")
         return
 
     tab_p23, tab_p4a, tab_eda = st.tabs([
-        "📋 Kiểm kê, Ước lượng & Dân số (Pha 2–3)",
-        "🌦️ Khí hậu đồng nhất 13 trạm & GIS Ngập (Pha 4A)",
+        "📋 Kiểm kê, Ước lượng & Dân số",
+        "🌦️ Khí hậu đồng nhất 13 trạm & GIS Ngập",
         "🔗 Quan hệ Nhiệt độ · Mưa · Ngập · Dân số (EDA)",
     ])
     with tab_p23:
@@ -549,12 +573,16 @@ def _render_data_processing_v2_view(experiment_summary: Optional[Dict[str, Any]]
                 ("factor_relations", experiment_v2_service.build_factor_relationships_fig, "v2_chart_factor_relations"),
             ],
         )
+        rob_rows = experiment_summary.get("eda_robustness") or ((experiment_summary.get("eda_relationships") or {}).get("eda_robustness")) or []
+        if rob_rows:
+            with st.expander("📋 Kiểm tra độ vững tương quan EDA: Mức vs Sai phân bậc 1 (diff) + p-value", expanded=False):
+                st.dataframe(pd.DataFrame(rob_rows), use_container_width=True, hide_index=True)
 
 
 def _render_analytics_v2_view(experiment_summary: Optional[Dict[str, Any]]) -> None:
     """Render modeling & XAI analytical charts from the 4-pillar HCMC experiment with (!) explanations."""
     if not experiment_summary:
-        st.info("Chưa tìm thấy dữ liệu thực nghiệm `data/processed/hcmc_experiment_v2_summary.json`.")
+        st.info("Chưa có dữ liệu đánh giá mô hình.")
         return
 
     c1, c2 = st.columns([1.25, 1.0], gap="large")
@@ -565,7 +593,7 @@ def _render_analytics_v2_view(experiment_summary: Optional[Dict[str, Any]]) -> N
             st.plotly_chart(fig_bench, use_container_width=True, key="v2_chart_bench_6m")
             bench_rows = experiment_summary.get("benchmark_6_models") or []
             if bench_rows:
-                with st.expander("📋 Xem bảng xếp hạng chi tiết 10 mô hình (5 Baselines + 5 ML)", expanded=False):
+                with st.expander(f"📋 Xem bảng xếp hạng chi tiết {len(bench_rows)} mô hình (Baselines + ML · MAE_log & strict_real)", expanded=False):
                     st.dataframe(pd.DataFrame(bench_rows), use_container_width=True, hide_index=True)
 
     with c2:
@@ -588,6 +616,8 @@ def _render_analytics_v2_view(experiment_summary: Optional[Dict[str, Any]]) -> N
         fig_diag = ui.style_fig(experiment_v2_service.build_spearman_vif_fig(experiment_summary))
         st.plotly_chart(fig_diag, use_container_width=True, key="v2_chart_spearman_vif")
         diag_rows = experiment_summary.get("feature_diagnostics") or []
+        if ((experiment_summary.get("methodology") or {}).get("vif_computed_on")) == "train_df_only":
+            st.caption("🔒 Spearman & VIF được tính chỉ trên tập huấn luyện (không chạm Holdout T08–T10/2026).")
         if diag_rows:
             with st.expander("📋 Xem bảng chỉ số Spearman & Đa cộng tuyến VIF", expanded=False):
                 st.dataframe(pd.DataFrame(diag_rows), use_container_width=True, hide_index=True)
@@ -596,9 +626,16 @@ def _render_analytics_v2_view(experiment_summary: Optional[Dict[str, Any]]) -> N
         _render_chart_header("xai_global")
         fig_xai = ui.style_fig(experiment_v2_service.build_xai_global_beeswarm_fig(experiment_summary))
         st.plotly_chart(fig_xai, use_container_width=True, key="v2_chart_xai_global")
+        rank_agree = experiment_summary.get("xai_rank_agreement") or {}
+        if rank_agree:
+            st.caption(
+                f"🔗 Đồng thuận thứ hạng Spearman vs OOF Perm.Imp ({rank_agree.get('oof_best_model', '')}): "
+                f"Ridge LinearSHAP = {rank_agree.get('spearman_ridge_linearshap_vs_oof_pi')} · "
+                f"XGBoost TreeSHAP = {rank_agree.get('spearman_xgb_treeshap_vs_oof_pi')}"
+            )
         xai_rows = experiment_summary.get("xai_global") or []
         if xai_rows:
-            with st.expander("📋 Xem bảng XAI toàn cục (TreeSHAP · LinearSHAP · Permutation Importance)", expanded=False):
+            with st.expander("📋 Xem bảng XAI toàn cục (LinearSHAP · TreeSHAP · OOF Permutation Importance)", expanded=False):
                 st.dataframe(pd.DataFrame(xai_rows), use_container_width=True, hide_index=True)
 
     sens_c1, sens_c2 = st.columns(2, gap="large")
@@ -756,7 +793,7 @@ def _render_epi_expert_analysis_view(
                 prev_hcm = 8558
                 period_lbl = "Tháng 11/2026"
                 top_d_str = "Bình Thạnh, Gò Vấp, Thủ Đức, Quận 12, Phú Nhuận"
-                extra_note = "Số liệu chuẩn hóa HCDC từ notebook 4 trụ cột TP.HCM."
+                extra_note = "Số liệu chuẩn hóa HCDC từ hệ thống tổng hợp dịch tễ TP.HCM."
 
                 if isinstance(experiment_summary, dict):
                     h_rows = sorted(
@@ -861,12 +898,12 @@ def _render_epi_expert_analysis_view(
             f_r6_1, f_r6_2 = st.columns(2, gap="medium")
             with f_r6_1:
                 epi_use_nb = st.checkbox(
-                    "📓 Đối chiếu dữ liệu nền 4 trụ cột TP.HCM (hcmc_dengue_forecasting_benchmark.ipynb)",
+                    "📊 Đối chiếu dữ liệu dịch tễ nền TP.HCM (HCDC · Khí hậu · GIS)",
                     key="epi_use_nb",
                 )
             with f_r6_2:
                 epi_use_search = st.checkbox(
-                    "🔎 Cho phép chuyên gia Gemini tra cứu Google Search (HCDC / Bộ Y tế / WHO)",
+                    "🔎 Cho phép chuyên gia Gemini tra cứu thông tin trực tuyến (HCDC / Bộ Y tế / WHO)",
                     key="epi_use_search",
                 )
 
@@ -932,8 +969,8 @@ def _render_epi_expert_analysis_view(
                 '<div class="dw-ai-meta-row">'
                 f'<span class="{risk_cls}">⚠️ Nguy cơ: {_esc(risk_lbl)}</span>'
                 f'<span class="dw-v2-chip">⏱️ Độ khẩn: {_esc(urgency_lbl)}</span>'
-                f'<span class="dw-v2-chip">{"📓 Có đối chiếu Notebook TP.HCM" if nb_used else "📄 Phân tích độc lập theo hồ sơ"}</span>'
-                f'<span class="dw-v2-chip">{"🔎 Đã tra cứu Google Search" if search_used else "🧠 Phân tích nội bộ / Offline"}</span>'
+                f'<span class="dw-v2-chip">{"📊 Có đối chiếu dữ liệu nền TP.HCM" if nb_used else "📄 Phân tích độc lập theo hồ sơ"}</span>'
+                f'<span class="dw-v2-chip">{"🔎 Đã đối chiếu thông tin trực tuyến" if search_used else "🧠 Phân tích nội bộ"}</span>'
                 "</div>"
             ),
             unsafe_allow_html=True,
@@ -1020,12 +1057,12 @@ def _render_epi_expert_analysis_view(
         corrob = str(res.get("search_corroboration") or "").strip()
         sources = res.get("search_sources") or []
         if corrob or sources:
-            with st.expander("🔎 Đối chiếu Search Engine & Nguồn tham khảo chuyên môn", expanded=False):
+            with st.expander("🔎 Đối chiếu thông tin trực tuyến & Nguồn tham khảo chuyên môn", expanded=False):
                 if corrob:
                     st.markdown(corrob)
                 queries = res.get("search_queries") or []
                 if queries:
-                    st.caption("Truy vấn Google Search: " + " · ".join(f"`{q}`" for q in queries[:5]))
+                    st.caption("Từ khóa tra cứu: " + " · ".join(f"`{q}`" for q in queries[:5]))
                 for src_item in sources[:8]:
                     raw_url = str(src_item.get("url") or "").strip()
                     if not raw_url.lower().startswith(("http://", "https://")):
@@ -1096,7 +1133,7 @@ def _plot_yoy_2024_2025(hist_df: pd.DataFrame, selected_region: str = "TP. Hồ 
     ui.style_fig(fig)
     st.plotly_chart(fig, use_container_width=True, key=f"v2_chart_yoy_{selected_region}")
     if latest_y == 2026 and latest_max_m == 11:
-        st.caption("Ghi chú: Dữ liệu năm 2026 (`sxh2026.xlsx`) ghi nhận đến ngày 23/11/2026 (tháng 11 có hồ sơ nhập mới đến 19/11).")
+        st.caption("Ghi chú: Dữ liệu năm 2026 ghi nhận đến ngày 23/11/2026 (tháng 11 có hồ sơ nhập mới đến 19/11).")
 
     y_range_lbl = f"{years[0]}–{years[-1]}" if len(years) > 1 else str(years[0])
     with st.expander(f"📋 Xem bảng số liệu từng tháng ({y_range_lbl})"):
@@ -1152,14 +1189,14 @@ def _render_ai_insight_pair(
         with st.container(border=True):
             st.markdown("#### 🧠 Nhận định AI ngắn gọn")
             search_used = bool(eval_data.get("search_engine_used"))
-            search_lbl = str(eval_data.get("search_engine_label") or "Offline (chỉ dữ liệu Notebook)")
+            search_lbl = str(eval_data.get("search_engine_label") or "Ngoại tuyến (dữ liệu nội bộ)")
             risk_lbl = str(eval_data.get("epidemiological_risk_level") or "Theo dõi dịch tễ")
             search_chip_cls = "dw-v2-chip dw-v2-chip--accent" if search_used else "dw-v2-chip"
 
             st.markdown(
                 (
                     '<div class="dw-ai-meta-row">'
-                    '<span class="dw-v2-chip">📓 hcmc_dengue_forecasting_benchmark.ipynb</span>'
+                    '<span class="dw-v2-chip">📊 Dữ liệu phân tích TP.HCM</span>'
                     f'<span class="{search_chip_cls}">🔎 {_esc(search_lbl)}</span>'
                     f'<span class="dw-v2-chip">⚠️ {_esc(risk_lbl)}</span>'
                     "</div>"
@@ -1171,19 +1208,19 @@ def _render_ai_insight_pair(
                 eval_data.get("short_assessment")
                 or eval_data.get("executive_summary")
                 or eval_data.get("summary")
-                or "Số liệu đang được tổng hợp từ mô hình 4 trụ cột TP.HCM."
+                or "Số liệu đang được tổng hợp từ mô hình dự báo dịch tễ TP.HCM."
             )
             st.markdown(str(short_text))
 
-            src_name = str(eval_data.get("source") or "Notebook 4 Trụ Cột")
+            src_name = str(eval_data.get("source") or "Mô hình Dự báo Dịch tễ TP.HCM")
             ts_str = str(eval_data.get("timestamp") or "").strip()
             if ts_str:
                 st.caption(f"Nguồn phân tích: {src_name} · Cập nhật: {ts_str}")
             else:
                 st.caption(f"Nguồn phân tích: {src_name}")
 
-            with st.expander("📊 Xem chi tiết dữ liệu Notebook, đối chiếu Search Engine & nguồn tin", expanded=False):
-                st.markdown("**1. Điểm định lượng từ `hcmc_dengue_forecasting_benchmark.ipynb`**")
+            with st.expander("📊 Xem chi tiết số liệu phân tích, đối chiếu tin tức & nguồn tham khảo", expanded=False):
+                st.markdown("**1. Điểm định lượng từ mô hình dự báo TP.HCM**")
                 highlights = eval_data.get("notebook_data_highlights") or []
                 for h_item in highlights:
                     st.markdown(f"- {h_item}")
@@ -1191,7 +1228,7 @@ def _render_ai_insight_pair(
                 if climate_txt:
                     st.markdown(f"- **Khí hậu & độ trễ:** {climate_txt}")
 
-                st.markdown("**2. Đối chiếu Search Engine (tình hình thực tế TP.HCM)**")
+                st.markdown("**2. Đối chiếu thông tin thực tế tại TP.HCM**")
                 corrob_txt = str(eval_data.get("search_engine_corroboration") or "").strip()
                 if corrob_txt:
                     st.markdown(corrob_txt)
@@ -1200,7 +1237,7 @@ def _render_ai_insight_pair(
                     st.caption("Từ khóa tra cứu: " + " · ".join(f"`{q}`" for q in queries[:5]))
                 sources = eval_data.get("search_sources") or []
                 if sources:
-                    st.markdown("**Nguồn tham khảo từ Search Engine:**")
+                    st.markdown("**Nguồn tham khảo:**")
                     for src_item in sources[:8]:
                         raw_url = str(src_item.get("url") or "").strip()
                         if not raw_url.lower().startswith(("http://", "https://")):
@@ -1220,12 +1257,12 @@ def _render_ai_insight_pair(
                     st.caption(conf_txt)
 
             if st.button(
-                "🔍 Phân tích Notebook & tra cứu Search Engine (Gemini AI)",
+                "🔍 Phân tích dữ liệu & tra cứu thông tin mới nhất (Gemini AI)",
                 key="btn_refresh_ai_insight",
                 type="primary",
                 use_container_width=True,
             ):
-                with st.spinner("🔍 Đang phân tích hcmc_dengue_forecasting_benchmark.ipynb & đối chiếu Search Engine cho TP.HCM..."):
+                with st.spinner("🔍 Đang phân tích dữ liệu dịch tễ & đối chiếu thông tin mới nhất cho TP.HCM..."):
                     try:
                         fresh_eval = ai_prediction_service.analyze_hcmc_dengue_with_notebook_and_search(
                             "TP. Hồ Chí Minh",

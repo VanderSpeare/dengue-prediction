@@ -1,21 +1,8 @@
-"""
-gis_decision_service.py
-=======================
-Lõi tính toán Hỗ trợ Ra quyết định Không gian (GIS-SDSS) cho giám sát & phòng chống
-Sốt xuất huyết (không phụ thuộc Streamlit để kiểm thử đơn vị độc lập):
-- Phân rã không gian đa nhân tố (Dasymetric Risk Allocation) cho dữ liệu 2026 ẩn danh địa chỉ.
-- Tổng hợp HUD số liệu ca mắc 2026 (tích lũy năm, tháng hiện tại, % thay đổi & tháng partial).
-- Phân tích giao cắt không gian khoanh vùng ổ dịch chuẩn 3711/QĐ-BYT (200m lõi / 500m đệm).
-- Mô phỏng hiệu quả can thiệp "What-if" 48 giờ (Re sau phun ULV & diệt lăng quăng).
-- Sinh câu hỏi ngữ cảnh GIS gửi sang Trợ lý AI Gemini.
-"""
 from __future__ import annotations
-
 import json
 import math
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
-
 import pandas as pd
 
 try:

@@ -1174,18 +1174,18 @@ def build_notebook_baseline_insight(
         "Đi khám sớm trong 48 giờ đầu khi sốt cao đột ngột 39–40°C (không tự dùng Aspirin/Ibuprofen) và theo dõi bản tin dịch hàng tuần của HCDC.",
     ]
 
-    search_label = search_engine_name if has_search else "Offline (chỉ dữ liệu Notebook)"
+    search_label = search_engine_name if has_search else "Ngoại tuyến (dữ liệu nội bộ)"
     src_desc = (
-        f"Notebook 4 Trụ Cột ({best_name}) + {search_engine_name}"
+        f"Mô hình Dự báo TP.HCM ({best_name}) + {search_engine_name}"
         if has_search
-        else f"Notebook 4 Trụ Cột ({best_name} · Offline Baseline)"
+        else f"Mô hình Dự báo TP.HCM ({best_name} · Ngoại tuyến)"
     )
 
     return {
         "analysis_version": ANALYSIS_VERSION,
         "success": has_search,
         "is_fallback": not has_search,
-        "evaluation_title": f"Đánh giá Khách quan Dịch SXH TP.HCM (Notebook 4 Trụ Cột: {f1_lbl}–{f3_lbl})",
+        "evaluation_title": f"Đánh giá Khách quan Dịch SXH TP.HCM ({f1_lbl}–{f3_lbl})",
         "short_assessment": short_assessment,
         "summary": short_assessment,
         "executive_summary": executive_summary,
@@ -1751,13 +1751,13 @@ def _fallback_epidemiological_analysis(
                 f"({float(fc0.get('Tỷ suất inc_pw (/100k/tuần)') or 0):.2f}/100k/tuần)."
             )
         benchmark_comparison = (
-            f"Đối chiếu dữ liệu nền 4 trụ cột TP.HCM (`hcmc_dengue_forecasting_benchmark.ipynb`): kỳ gần nhất "
+            f"Đối chiếu dữ liệu dịch tễ nền TP.HCM: kỳ gần nhất "
             f"T{int(latest.get('month') or 11):02d}/{int(latest.get('year') or 2026)} ước đạt ~{_fmt_vi_int(latest.get('cases'))} ca "
             f"(tỷ suất {float(latest.get('inc_pw') or 0):.2f}/100k/tuần, ngưỡng Cao P75 = {float(thr.get('q75_high') or 9.90):.2f}, "
             f"ngưỡng Rất cao P90 = {float(thr.get('q90_very_high') or 15.25):.2f}).{fc_txt}"
         )
     else:
-        benchmark_comparison = "Chưa bật đối chiếu với dữ liệu nền notebook TP.HCM (người dùng đã tắt tùy chọn đối chiếu)."
+        benchmark_comparison = "Chưa bật đối chiếu với dữ liệu dịch tễ nền TP.HCM (người dùng đã tắt tùy chọn đối chiếu)."
 
     action_plan = {
         "immediate_24_48h": [
@@ -1798,7 +1798,7 @@ def _fallback_epidemiological_analysis(
         "notebook_context_used": bool(nb_ctx),
         "success": False,
         "is_fallback": True,
-        "source": "Triage Dịch tễ Chuẩn hóa (Offline Fallback)",
+        "source": "Phân tích Dịch tễ Chuẩn hóa (Ngoại tuyến)",
         "timestamp": datetime.now().strftime("%d/%m/%Y %H:%M"),
     }
 

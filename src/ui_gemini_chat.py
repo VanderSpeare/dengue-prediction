@@ -168,7 +168,7 @@ def render_mini_gemini_section(assistant_container, *, is_officer: bool = False)
         st.markdown('<div id="sec-tro-ly"></div>', unsafe_allow_html=True)
         kaf_layout.render_section_header(
             "3B",
-            "Trợ lý AI — Mini Google Gemini Sốt Xuất Huyết",
+            "Trợ lý AI — Hỏi đáp Sốt Xuất Huyết",
             "Hỏi đáp trực quan, có lịch sử cuộc trò chuyện, gợi ý nhanh và cảnh báo gọi 115 tự động.",
             anchor="sec-tro-ly-head",
         )

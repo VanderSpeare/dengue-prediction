@@ -3896,7 +3896,7 @@ with tab_ai:
                 "Loại dữ liệu": "AI Gemini API (Real Data)",
                 "Số ca dự báo / Thực tế": f"{ai_p1:.0f} ca",
                 "Mức độ Nguy cơ": ai_r1,
-                "Phương pháp": "LLM Dịch tễ học + Notebook 4 Trụ cột",
+                "Phương pháp": "LLM Dịch tễ học + Mô hình Dự báo TP.HCM",
                 "Đặc điểm": "Kết hợp tương quan khí hậu & quán tính dịch tễ"
             })
 
