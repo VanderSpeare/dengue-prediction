@@ -33,7 +33,7 @@ Dự án **Hệ Thống Giám Sát Dịch Tễ Cộng Đồng, Dự Báo Sốt X
   - **Đối tượng Cán bộ Y tế / HCDC:** Đăng nhập xác thực (`DoctorAuthService` SHA-256) để mở khóa **Trung Tâm Điều Phối HCDC**, thực hiện duyệt/xác minh điểm phản ánh cộng đồng (`pending` → `verified` → `spraying` → `resolved`), phân công đội phun thuốc cho từng ổ dịch (`cluster_actions`), và đồng bộ trạng thái trực tiếp lên bản đồ ArcGIS & Leaflet.
 - **Trí Tuệ Nhân Tạo Đánh Giá Rủi Ro Đa Chiều (Gemini Multi-modal Risk Index & Advisory)**:
   - Thiết lập công thức tính toán **Chỉ số Rủi ro Đa chiều ($RiskIndex$)**: Kết hợp có trọng số giữa dự báo XGBoost (45%) + Bất thường khí tượng (25%) + Mật độ phản ánh cộng đồng trong bán kính 500m (30%).
-  - Tích hợp mô hình ngôn ngữ lớn Google Gemini 2.5 Flash để tự động xuất báo cáo đánh giá dịch tễ chuyên sâu và lịch trình hành động can thiệp dập dịch khẩn cấp.
+  - Tích hợp mô hình ngôn ngữ lớn Google Gemini 3.5 Flash-Lite để tự động xuất báo cáo đánh giá dịch tễ chuyên sâu và lịch trình hành động can thiệp dập dịch khẩn cấp.
   - Mô phỏng kịch bản giả định biến đổi môi trường và hiệu quả can thiệp dập dịch (*Scenario Simulation*).
   - Trợ lý y tế AI trực tuyến có neo tìm kiếm thời gian thực (*Google Search Grounding*) và bộ lọc lâm sàng phát hiện dấu hiệu sốt xuất huyết nguy kịch để cảnh báo cấp cứu 115.
 
@@ -64,7 +64,7 @@ Dự án **Hệ Thống Giám Sát Dịch Tễ Cộng Đồng, Dự Báo Sốt X
             ▼                             ▼                             ▼
 ┌─────────────────────────┐ ┌───────────────────────────┐ ┌───────────────────────────┐
 │   MÔ HÌNH DỰ BÁO ML     │ │  AI MULTI-MODAL ADVISORY  │ │    GIS & BUFFER ENGINE    │
-│  • XGBoost Regressor    │ │  • Google Gemini 2.5 Flash│ │  • GeoPandas + Shapely    │
+│  • XGBoost Regressor    │ │  • Gemini 3.5 Flash-Lite  │ │  • GeoPandas + Shapely    │
 │  • Holdout Out-of-Time  │ │  • Multi-modal Risk Index │ │  • Geodesic Buffer Zoning │
 │  • Recursive 3-Month    │ │  • Scenario Simulation    │ │  • Crowdsourcing Heatmap  │
 │  • Đầy đủ Lags Khí Hậu  │ │  • Search Grounding + 115 │ │  • GeoJSON ArcGIS/Plotly  │
@@ -143,7 +143,7 @@ Dự án **Hệ Thống Giám Sát Dịch Tễ Cộng Đồng, Dự Báo Sốt X
 - **Mô tả:** Hợp nhất 3 nguồn dữ liệu then chốt: kết quả dự báo tương lai của mô hình XGBoost, độ lệch bất thường khí hậu trạm quan trắc và mật độ phản ánh thực địa của cộng đồng trong bán kính 500m.
 - **Cơ chế hoạt động:**
   $$RiskIndex = \left[ 0.45 \cdot \left(\frac{\widehat{Y}_{XGBoost}}{Y_{max}}\right) + 0.25 \cdot ClimaRisk + 0.30 \cdot CommDensity_{500m} \right] \times 100$$
-  Kết quả được chuyển giao cho Google Gemini 2.5 Flash để tự động xuất khuyến nghị can thiệp dịch tễ và phân bổ đội hình phun thuốc dập dịch.
+  Kết quả được chuyển giao cho Google Gemini 3.5 Flash-Lite để tự động xuất khuyến nghị can thiệp dịch tễ và phân bổ đội hình phun thuốc dập dịch.
 
 ### 3.9. Thuật Toán Phân Tích Mật Độ Phản Ánh Không Gian (Spatial Crowdsourced Density & Point Clustering)
 - **Mô tả:** Tính toán mật độ các phản ánh ổ bọ gậy, điểm nước đọng và ca sốt nghi ngờ do người dân ghim trong bán kính $R = 500\text{m} - 1000\text{m}$.
@@ -241,7 +241,7 @@ với trọng số: $w_1 = 0.45$, $w_2 = 0.25$, $w_3 = 0.30$.
 | | **Fiona** | $\ge 1.9.0$ | Trình điều khiển đọc/ghi tệp định dạng không gian GeoJSON chuẩn EPSG:4326. |
 | | **ArcGIS Maps SDK for JavaScript** | 4.29 | Hiển thị bản đồ WebGIS đa lớp (2D `MapView` & 3D `SceneView`), `LayerList`, `Legend`, `Search`, `Circle` geodesic buffer và đa giác Choropleth cấp Tỉnh & Quận TP.HCM. |
 | | **Leaflet** | 1.9.4 | Bản đồ tương tác nhẹ song song với ArcGIS phục vụ người dân ghim tọa độ GPS phản ánh thực địa. |
-| **Trí tuệ Nhân tạo (GenAI)** | **Google GenAI SDK** | $\ge 0.3.0$ | Bộ SDK chính thức kết nối Google Gemini API (hỗ trợ `gemini-2.5-flash`, `gemini-3.5-flash-lite`). |
+| **Trí tuệ Nhân tạo (GenAI)** | **Google GenAI SDK** | $\ge 1.0.0$ | Bộ SDK chính thức kết nối Google Gemini API (sử dụng mặc định `gemini-3.5-flash-lite`, hỗ trợ dòng Gemini 3). |
 | | **Google Search Grounding** | — | Kỹ thuật neo tìm kiếm Google thực tế giúp Chatbot cập nhật báo cáo dịch tễ mới nhất thời gian thực. |
 | | **Structured Output (JSON)** | — | Ép kiểu đầu ra của mô hình ngôn ngữ lớn về đúng schema JSON chuẩn phục vụ hiển thị trực quan. |
 | **Cơ sở dữ liệu & Lưu trữ** | **MongoDB Atlas / PyMongo** | $\ge 4.6.0$ | Cơ sở dữ liệu NoSQL lưu trữ phản ánh cộng đồng, lịch sử ca bệnh, dữ liệu thời tiết và cache dự báo AI. |
@@ -332,7 +332,7 @@ pip install -r requirements.txt
 ### 8.2. Cấu Hình Biến Môi Trường (`.env`)
 ```env
 GEMINI_API_KEY=AIzaSy...your_gemini_api_key_here
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-3.5-flash-lite
 MONGODB_URI=mongodb+srv://username:password@cluster.mongodb.net/?retryWrites=true&w=majority
 MONGODB_DB_NAME=dengue_prediction_db
 WEATHERAPI_KEY=your_weatherapi_key_here
@@ -392,7 +392,7 @@ flowchart TB
         E2["Động cơ Trích xuất Đặc trưng Khí tượng Trễ<br/>(Feature Engineering: Lags, T*H, PM2.5)"]
         E3["Động cơ Học máy Dự báo Chuỗi thời gian<br/>(Climate-Enhanced XGBoost Engine)"]
         E4["Động cơ Không gian Địa lý & Vùng đệm Ổ dịch<br/>(GIS Geodesic Buffer Engine)"]
-        E5["Động cơ Đánh giá Rủi ro Đa chiều AI<br/>(Multi-modal Risk Index & Gemini 2.5 Flash)"]
+        E5["Động cơ Đánh giá Rủi ro Đa chiều AI<br/>(Multi-modal Risk Index & Gemini 3.5 Flash-Lite)"]
         E6["Động cơ Trợ lý Y tế & Tìm kiếm Trực tuyến<br/>(Gemini Live Search Grounding)"]
         E7["Động cơ Phân tích Mật độ Điểm nóng Không gian<br/>(Spatial Point Clustering & KDE)"]
     end
@@ -471,7 +471,7 @@ flowchart TB
     end
 
     subgraph AI_Core ["Lõi Suy Luận Trí Tuệ Nhân Tạo (Google GenAI)"]
-        G1["Google Gemini 2.5 Flash<br/>(Structured Output: application/json)"]
+        G1["Google Gemini 3.5 Flash-Lite<br/>(Structured Output: application/json)"]
         G2["Google Gemini 3.5 Flash-Lite<br/>(Streaming Chatbot + Search Grounding)"]
         G3["Offline Fallback Formula Engine<br/>(Hàm trọng số toán học ngoại tuyến)"]
     end
@@ -1023,7 +1023,7 @@ sequenceDiagram
     Calc-->>UI: Multi-modal Risk Index = 82.4 / 100 (CẤP BÁO ĐỘNG ĐỎ)
     
     UI->>Advisor: evaluate_multi_modal_risk(risk_context)
-    Advisor->>Advisor: Gọi Google Gemini 2.5 Flash với Structured JSON Prompt
+    Advisor->>Advisor: Gọi Google Gemini 3.5 Flash-Lite với Structured JSON Prompt
     Advisor-->>UI: JSON Advisory: Báo cáo dịch tễ, phân tích tương quan mưa - bọ gậy, đề xuất 3 tọa độ phun hóa chất khẩn cấp
     UI-->>Officer: Hiển thị Thẻ Báo Động Đỏ & Dự thảo Kế hoạch Điều phối Xe Dập Dịch
 ```
@@ -1213,7 +1213,7 @@ flowchart TB
     end
 
     subgraph ExternalAPIs ["Các Dịch Vụ API Đám Mây (External Cloud APIs)"]
-        API_Gemini["Google Gemini AI Platform<br/>(gemini-2.5-flash / gemini-3.5-flash-lite)"]
+        API_Gemini["Google Gemini AI Platform<br/>(gemini-3.5-flash-lite)"]
         API_Weather["WeatherAPI.com Historical Service<br/>(Key: WEATHERAPI_KEY)"]
         API_Meteo["Open-Meteo Reanalysis API<br/>(Endpoint: archive-api.open-meteo.com)"]
         API_OpenAQ["OpenAQ Platform API<br/>(Ground Sensor Air Quality)"]

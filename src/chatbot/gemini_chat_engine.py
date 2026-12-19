@@ -223,6 +223,24 @@ def _build_history(chat_history: list) -> list:
 
 
 # ---------------------------------------------------------------------------
+# ThinkingConfig Compatibility Helper
+# ---------------------------------------------------------------------------
+def _build_thinking_config(gt_module, model_name: str, thinking_level: str = "low"):
+    """Return a compatible ThinkingConfig or None if unsupported by SDK or model."""
+    thinking_cls = getattr(gt_module, "ThinkingConfig", None)
+    if thinking_cls is None:
+        return None
+    fields = getattr(thinking_cls, "model_fields", {}) or {}
+    model_low = (model_name or "").strip().lower()
+    if model_low.startswith(("gemini-3", "gemini-4")) and "thinking_level" in fields:
+        try:
+            return thinking_cls(thinking_level=thinking_level)
+        except Exception:
+            return None
+    return None
+
+
+# ---------------------------------------------------------------------------
 # Public Engine Class
 # ---------------------------------------------------------------------------
 class GeminiChatEngine:
@@ -284,13 +302,16 @@ class GeminiChatEngine:
                 "hoặc tiếp nối chủ đề y tế liên quan từ ngữ cảnh trên hay không.\n"
                 "Chỉ trả lời đúng 1 từ: RELATED hoặc UNRELATED."
             )
+            thinking_cfg = _build_thinking_config(_gt, GEMINI_MODEL, "low")
+            classifier_cfg_kwargs = {
+                "max_output_tokens": 16 if thinking_cfg is not None else 256,
+            }
+            if thinking_cfg is not None:
+                classifier_cfg_kwargs["thinking_config"] = thinking_cfg
             resp = _genai_client.models.generate_content(
                 model=GEMINI_MODEL,
                 contents=classifier_prompt,
-                config=_gt.GenerateContentConfig(
-                    thinking_config=_gt.ThinkingConfig(thinking_level="low"),
-                    max_output_tokens=16,
-                ),
+                config=_gt.GenerateContentConfig(**classifier_cfg_kwargs),
             )
             verdict = (resp.text or "").strip().upper()
             if "UNRELATED" in verdict:
@@ -327,12 +348,15 @@ class GeminiChatEngine:
             from google.genai import types as _gt
 
             history = _build_history(chat_history)
-            config  = _gt.GenerateContentConfig(
-                system_instruction=system_prompt,
-                tools=[_gt.Tool(google_search=_gt.GoogleSearch())],
-                thinking_config=_gt.ThinkingConfig(thinking_level="low"),
-                max_output_tokens=2048,
-            )
+            thinking_cfg = _build_thinking_config(_gt, GEMINI_MODEL, "low")
+            config_kwargs = {
+                "system_instruction": system_prompt,
+                "tools": [_gt.Tool(google_search=_gt.GoogleSearch())],
+                "max_output_tokens": 2048,
+            }
+            if thinking_cfg is not None:
+                config_kwargs["thinking_config"] = thinking_cfg
+            config = _gt.GenerateContentConfig(**config_kwargs)
 
             # Use chat session for proper multi-turn conversation and AFC support
             chat = _genai_client.chats.create(

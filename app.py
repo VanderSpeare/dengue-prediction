@@ -38,7 +38,13 @@ try:
     GEMINI_MODEL = settings.GEMINI_MODEL
 except Exception:
     GEMINI_API_KEY = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
-    GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-1.5-flash")
+    GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+
+try:
+    from chatbot.gemini_chat_engine import _build_thinking_config
+except Exception:
+    def _build_thinking_config(gt_module, model_name: str, thinking_level: str = "low"):
+        return None
 
 _genai_client = None
 if GEMINI_API_KEY and GEMINI_API_KEY != "your_gemini_api_key_here":
@@ -143,12 +149,15 @@ async def _stream_gemini(req: PredictRequest) -> AsyncGenerator[str, None]:
     )
 
     t_level = req.thinking_level if req.thinking_level in ["minimal", "low", "medium", "high"] else "low"
-    cfg = _gt.GenerateContentConfig(
-        system_instruction=system_prompt,
-        tools=[_gt.Tool(google_search=_gt.GoogleSearch())],
-        thinking_config=_gt.ThinkingConfig(thinking_level=t_level),
-        max_output_tokens=req.max_tokens,
-    )
+    thinking_cfg = _build_thinking_config(_gt, GEMINI_MODEL, t_level)
+    cfg_kwargs = {
+        "system_instruction": system_prompt,
+        "tools": [_gt.Tool(google_search=_gt.GoogleSearch())],
+        "max_output_tokens": req.max_tokens,
+    }
+    if thinking_cfg is not None:
+        cfg_kwargs["thinking_config"] = thinking_cfg
+    cfg = _gt.GenerateContentConfig(**cfg_kwargs)
 
     try:
         chat = _genai_client.chats.create(model=GEMINI_MODEL, config=cfg, history=contents_history)

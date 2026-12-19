@@ -11,6 +11,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "src"))
 from chatbot.gemini_chat_engine import (
     CONFIRMATION_PROMPT,
     GeminiChatEngine,
+    _build_thinking_config,
     _offline_answer,
     _SEVERE_PATIENT_SIGNS,
     is_confirmation_reply,
@@ -75,6 +76,58 @@ class TestGeminiChatEngine(unittest.TestCase):
         self.assertEqual(is_confirmation_reply("no"), "no")
         self.assertEqual(is_confirmation_reply("Không!"), "no")
         self.assertIsNone(is_confirmation_reply("Triệu chứng sốt xuất huyết"))
+
+    def test_build_thinking_config_compatibility(self):
+        """Ensure ThinkingConfig is only created when supported by SDK and model."""
+        from types import SimpleNamespace
+
+        class OldThinkingConfig:
+            model_fields = {"include_thoughts": None, "thinking_budget": None}
+
+            def __init__(self, **kwargs):
+                self.kwargs = kwargs
+
+        class NewThinkingConfig:
+            model_fields = {"thinking_level": None}
+
+            def __init__(self, **kwargs):
+                self.kwargs = kwargs
+
+        old_gt = SimpleNamespace(ThinkingConfig=OldThinkingConfig)
+        new_gt = SimpleNamespace(ThinkingConfig=NewThinkingConfig)
+
+        self.assertIsNone(_build_thinking_config(old_gt, "gemini-3.5-flash-lite", "low"))
+
+        cfg = _build_thinking_config(new_gt, "gemini-3.5-flash-lite", "low")
+        self.assertIsInstance(cfg, NewThinkingConfig)
+        self.assertEqual(cfg.kwargs.get("thinking_level"), "low")
+
+        self.assertIsNone(_build_thinking_config(new_gt, "gemini-2.5-flash", "low"))
+
+        cfg_v4 = _build_thinking_config(new_gt, "gemini-4-neon", "low")
+        self.assertIsInstance(cfg_v4, NewThinkingConfig)
+        self.assertEqual(cfg_v4.kwargs.get("thinking_level"), "low")
+
+        self.assertIsNone(_build_thinking_config(new_gt, "gemini-1.5-flash", "low"))
+
+    def test_config_replaces_deprecated_gemini_models(self):
+        """Ensure deprecated gemini-1.5/2.0/2.5 env values fall back to default."""
+        import os
+        from unittest.mock import patch
+        from config import DEFAULT_GEMINI_MODEL, settings
+
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("GEMINI_MODEL", None)
+            self.assertEqual(settings.GEMINI_MODEL, DEFAULT_GEMINI_MODEL)
+
+        with patch.dict(os.environ, {"GEMINI_MODEL": "gemini-2.5-flash"}):
+            self.assertEqual(settings.GEMINI_MODEL, DEFAULT_GEMINI_MODEL)
+
+        with patch.dict(os.environ, {"GEMINI_MODEL": "gemini-1.5-flash"}):
+            self.assertEqual(settings.GEMINI_MODEL, DEFAULT_GEMINI_MODEL)
+
+        with patch.dict(os.environ, {"GEMINI_MODEL": "gemini-3.8-flash"}):
+            self.assertEqual(settings.GEMINI_MODEL, "gemini-3.8-flash")
 
 
 if __name__ == "__main__":

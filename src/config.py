@@ -9,6 +9,7 @@ Usage:
     api_key = settings.GEMINI_API_KEY
 """
 import os
+import sys
 import logging
 from pathlib import Path
 
@@ -34,6 +35,27 @@ def _load_dotenv() -> None:
 
 _load_dotenv()
 
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+_DEPRECATED_GEMINI_PREFIXES = ("gemini-1.5", "gemini-2.0", "gemini-2.5")
+
+
+def _get_env_or_secret(key: str, default: str | None = None) -> str | None:
+    """Read a config value from environment variables, falling back to st.secrets if loaded."""
+    val = os.getenv(key)
+    if val is not None and str(val).strip():
+        return str(val).strip()
+    st = sys.modules.get("streamlit")
+    if st is not None:
+        try:
+            secrets = getattr(st, "secrets", None)
+            if secrets is not None and key in secrets:
+                sval = secrets[key]
+                if sval is not None and str(sval).strip():
+                    return str(sval).strip()
+        except Exception:
+            pass
+    return default
+
 
 class _Settings:
     """Typed access to all environment variables used by the application."""
@@ -42,22 +64,32 @@ class _Settings:
     @property
     def GEMINI_API_KEY(self) -> str | None:
         """Primary Google Gemini API key."""
-        return os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
+        return _get_env_or_secret("GEMINI_API_KEY") or _get_env_or_secret("GOOGLE_API_KEY")
 
     @property
     def GEMINI_MODEL(self) -> str:
         """Gemini model name (default: gemini-3.5-flash-lite).
-        Available models (Google AI Studio, Sep 2026):
-          gemini-3.5-flash-lite  <- fastest, cheapest (recommended)
+        Active verified models:
+          gemini-3.5-flash-lite  <- fastest, cheapest (default / recommended)
           gemini-3.7-flash       <- high-speed, agentic
+          gemini-3.8-flash       <- newer high-speed flash
           gemini-3.1-pro-preview <- most capable
+        Legacy gemini-1.5 / 2.0 / 2.5 values automatically fall back to DEFAULT_GEMINI_MODEL.
         """
-        return os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+        raw = (_get_env_or_secret("GEMINI_MODEL", DEFAULT_GEMINI_MODEL) or DEFAULT_GEMINI_MODEL).strip()
+        if raw.lower().startswith(_DEPRECATED_GEMINI_PREFIXES):
+            logger.warning(
+                "Deprecated GEMINI_MODEL=%r detected; falling back to %r.",
+                raw,
+                DEFAULT_GEMINI_MODEL,
+            )
+            return DEFAULT_GEMINI_MODEL
+        return raw
 
     # ---- Google Maps (optional) --------------------------------------
     @property
     def GOOGLE_MAPS_API_KEY(self) -> str | None:
-        return os.getenv("GOOGLE_MAPS_API_KEY")
+        return _get_env_or_secret("GOOGLE_MAPS_API_KEY")
 
     # ---- Open-Meteo Weather (optional) --------------------------------
     @property
@@ -74,7 +106,7 @@ class _Settings:
         Lấy tại: https://www.weatherapi.com/my/
         Biến .env: WEATHERAPI_KEY
         """
-        return os.getenv("WEATHERAPI_KEY") or os.getenv("WEATHER_API_KEY")
+        return _get_env_or_secret("WEATHERAPI_KEY") or _get_env_or_secret("WEATHER_API_KEY")
 
     # ---- Logging -------------------------------------------------------
     @property

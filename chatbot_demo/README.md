@@ -59,5 +59,5 @@ User nhap cau hoi
 
 - Khong su dung RAG, Knowledge Base, hay mo hinh cuc bo
 - API key duoc doc tu file `.env` qua `src/config.py`
-- Model mac dinh: `gemini-1.5-flash` (co the doi trong .env)
-- De doi model: them `GEMINI_MODEL=gemini-2.0-flash` vao `.env`
+- Model mac dinh: `gemini-3.5-flash-lite` (co the doi trong .env)
+- De doi model: them `GEMINI_MODEL=gemini-3.8-flash` vao `.env`

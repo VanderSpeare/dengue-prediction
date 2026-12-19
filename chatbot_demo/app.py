@@ -14,7 +14,7 @@ import sys
 import json
 import logging
 from pathlib import Path
-from typing import AsyncGenerator
+from typing import AsyncGenerator, Optional
 
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, StreamingResponse
@@ -34,6 +34,7 @@ from chatbot.gemini_chat_engine import (
     CONFIRMATION_PROMPT,
     DECLINE_RESPONSE,
     GeminiChatEngine,
+    _build_thinking_config,
     is_confirmation_reply,
 )
 
@@ -203,12 +204,15 @@ async def _stream_gemini(req: PredictRequest) -> AsyncGenerator[str, None]:
     )
 
     t_level = req.thinking_level if req.thinking_level in ["minimal", "low", "medium", "high"] else "low"
-    cfg = _gt.GenerateContentConfig(
-        system_instruction=system_prompt,
-        tools=[_gt.Tool(google_search=_gt.GoogleSearch())],
-        thinking_config=_gt.ThinkingConfig(thinking_level=t_level),
-        max_output_tokens=req.max_tokens,
-    )
+    thinking_cfg = _build_thinking_config(_gt, GEMINI_MODEL, t_level)
+    cfg_kwargs = {
+        "system_instruction": system_prompt,
+        "tools": [_gt.Tool(google_search=_gt.GoogleSearch())],
+        "max_output_tokens": req.max_tokens,
+    }
+    if thinking_cfg is not None:
+        cfg_kwargs["thinking_config"] = thinking_cfg
+    cfg = _gt.GenerateContentConfig(**cfg_kwargs)
 
     try:
         chat = _genai_client.chats.create(

@@ -228,7 +228,7 @@ Sốt xuất huyết Dengue (SXH) là bệnh truyền nhiễm cấp tính do vir
 - Xây dựng mô hình học máy **XGBoost Regressor** dự báo đệ quy số ca mắc sốt xuất huyết 3 tháng tương lai, tích hợp mã hóa chu kỳ lượng giác ($\sin/\cos$) và hệ thống biến trễ môi trường - khí tượng mở rộng.
 - Thiết kế hệ thống khoanh vùng ổ dịch địa không gian **GIS Geodesic Buffer** tự động phân tầng rủi ro 4 cấp độ (Vùng Đỏ, Cam, Vàng, Xanh) với bán kính dập dịch từ 100m đến 2000m.
 - Xây dựng phân hệ **Giám sát Dịch tễ Không gian Cộng đồng (Spatial Crowdsourcing)**: Cho phép người dân trực tiếp phản ánh, bình luận, ghim vị trí tọa độ GPS các điểm nước đọng, ổ bọ gậy, ca nghi ngờ lên bản đồ số Leaflet/OpenStreetMap.
-- Ứng dụng mô hình ngôn ngữ lớn **Google Gemini 2.5 Flash** để thiết lập **Chỉ số Rủi ro Đa chiều (Multi-modal Risk Index)**: Tự động tổng hợp kết quả dự báo từ XGBoost + Bất thường khí tượng + Mật độ phản ánh cộng đồng trong bán kính 500m để xuất báo cáo đánh giá và đề xuất hành động can thiệp dịch tễ dập dịch tự động cho cán bộ y tế.
+- Ứng dụng mô hình ngôn ngữ lớn **Google Gemini 3.5 Flash-Lite** để thiết lập **Chỉ số Rủi ro Đa chiều (Multi-modal Risk Index)**: Tự động tổng hợp kết quả dự báo từ XGBoost + Bất thường khí tượng + Mật độ phản ánh cộng đồng trong bán kính 500m để xuất báo cáo đánh giá và đề xuất hành động can thiệp dịch tễ dập dịch tự động cho cán bộ y tế.
 - Tích hợp **Trợ lý Y tế AI Thông minh** có neo tìm kiếm trực tuyến (*Google Search Grounding*) và bộ lọc lâm sàng phát hiện dấu hiệu cảnh báo trở nặng khẩn cấp hướng dẫn gọi cấp cứu 115.
 
 **3. Kỹ thuật & Công nghệ sử dụng:**  
@@ -448,7 +448,7 @@ Xuất phát từ những đòi hỏi cấp bách của thực tiễn y tế d�
 2. **Về mô hình hóa dự báo môi trường:** Xây dựng mô hình học máy `XGBoost Regressor` dự báo chuỗi thời gian đệ quy số ca mắc sốt xuất huyết tương lai, kết hợp đặc trưng chu kỳ thời gian lượng giác và hệ thống biến trễ môi trường - khí tượng (mưa, nhiệt độ, độ ẩm, tương tác nhiệt-ẩm, PM2.5).
 3. **Về phân tích địa lý GIS & Khoanh vùng:** Tự động tạo bản đồ nhiệt (*Choropleth Map*) và tạo đa giác vùng đệm tròn (*Geodesic Buffer Zones*) phân tầng rủi ro 4 cấp độ (Đỏ, Cam, Vàng, Xanh) với bán kính từ 100m đến 2000m.
 4. **Về phản ánh dịch tễ cộng đồng (Spatial Crowdsourcing):** Xây dựng kênh tương tác số cho phép người dân gửi bình luận, ý kiến, ghim vị trí tọa độ GPS điểm đọng nước, ổ lăng quăng và ca sốt nghi ngờ trực tiếp lên bản đồ GIS để cán bộ y tế dự phòng xác minh và khoanh vùng dập dịch.
-5. **Về ứng dụng Trí tuệ Nhân tạo đánh giá rủi ro đa chiều:** Tích hợp mô hình `Google Gemini 2.5 Flash` nhằm thiết lập Chỉ số Rủi ro Đa chiều (Multi-modal Risk Index) kết hợp giữa dự báo XGBoost + Bất thường thời tiết + Mật độ phản ánh cộng đồng trong bán kính 500m, xuất khuyến nghị can thiệp dịch tễ tự động, mô phỏng kịch bản chỉ số bọ gậy Breteau Index (BI) và cung cấp Trợ lý AI y tế trực tuyến phát hiện khẩn cấp các ca bệnh nặng 115.
+5. **Về ứng dụng Trí tuệ Nhân tạo đánh giá rủi ro đa chiều:** Tích hợp mô hình `Google Gemini 3.5 Flash-Lite` nhằm thiết lập Chỉ số Rủi ro Đa chiều (Multi-modal Risk Index) kết hợp giữa dự báo XGBoost + Bất thường thời tiết + Mật độ phản ánh cộng đồng trong bán kính 500m, xuất khuyến nghị can thiệp dịch tễ tự động, mô phỏng kịch bản chỉ số bọ gậy Breteau Index (BI) và cung cấp Trợ lý AI y tế trực tuyến phát hiện khẩn cấp các ca bệnh nặng 115.
 
 ### 3. Đối tượng và phạm vi nghiên cứu
 - **Đối tượng nghiên cứu:** 
@@ -641,7 +641,7 @@ Trong đó:
 - $CommDensity_{500m} \in [0, 1]$: Mật độ các phản ánh ổ lăng quăng, điểm nước đọng và ca sốt nghi ngờ do người dân ghim trong bán kính $500\text{m}$.
 - Các hệ số trọng số được hiệu chuẩn: $w_1 = 0.45$, $w_2 = 0.25$, $w_3 = 0.30$ (thỏa mãn $\sum w_i = 1$).
 
-Chỉ số $RiskIndex$ được chuẩn hóa thang điểm từ $0$ đến $100$ và đưa vào mô hình Google Gemini 2.5 Flash để tự động tạo báo cáo đánh giá và lịch trình điều phối can thiệp dập dịch thực địa.
+Chỉ số $RiskIndex$ được chuẩn hóa thang điểm từ $0$ đến $100$ và đưa vào mô hình Google Gemini 3.5 Flash-Lite để tự động tạo báo cáo đánh giá và lịch trình điều phối can thiệp dập dịch thực địa.
 
 ---
 
@@ -665,7 +665,7 @@ Bảng 1.2 tổng hợp danh mục công nghệ, phiên bản và vai trò của
 | | **Fiona** | $\ge 1.9.0$ | Đọc và ghi tệp cấu trúc chuẩn `GeoJSON (EPSG:4326)`. |
 | | **ArcGIS Maps SDK for JavaScript** | 4.29 | Hiển thị bản đồ WebGIS đa lớp (2D `MapView` / 3D `SceneView`), `LayerList`, `Legend`, `Search`, vùng đệm geodesic và Choropleth cấp Tỉnh & Quận TP.HCM. |
 | | **Leaflet** | 1.9.4 | Bản đồ tương tác nhẹ song song với ArcGIS phục vụ cộng đồng ghim vị trí thực địa. |
-| **Trí tuệ nhân tạo (GenAI)** | **Google GenAI SDK** | $\ge 0.3.0$ | Kết nối mô hình ngôn ngữ lớn `gemini-2.5-flash` và `gemini-3.5-flash-lite`. |
+| **Trí tuệ nhân tạo (GenAI)** | **Google GenAI SDK** | $\ge 1.0.0$ | Kết nối mô hình ngôn ngữ lớn `gemini-3.5-flash-lite`. |
 | | **Search Grounding** | — | Công cụ neo tìm kiếm Google Search cập nhật dữ liệu y tế trực tuyến. |
 | **Cơ sở dữ liệu** | **MongoDB Atlas / PyMongo** | $\ge 4.6.0$ | Hệ quản trị NoSQL đám mây lưu trữ phản ánh cộng đồng, lịch sử ca bệnh, cache AI. |
 | | **Dnspython / Certifi** | $\ge 2.6.0$ | Phân giải SRV record và cung cấp chứng chỉ TLS CA an toàn. |
@@ -745,7 +745,7 @@ flowchart TB
         E2["Động cơ Trích xuất Đặc trưng Khí tượng Trễ<br/>(Feature Engineering: Lags, T*H, PM2.5)"]
         E3["Động cơ Học máy Dự báo Chuỗi thời gian<br/>(Climate-Enhanced XGBoost Engine)"]
         E4["Động cơ Không gian Địa lý & Vùng đệm Ổ dịch<br/>(GIS Geodesic Buffer Engine)"]
-        E5["Động cơ Đánh giá Rủi ro Đa chiều AI<br/>(Multi-modal Risk Index & Gemini 2.5 Flash)"]
+        E5["Động cơ Đánh giá Rủi ro Đa chiều AI<br/>(Multi-modal Risk Index & Gemini 3.5 Flash-Lite)"]
         E6["Động cơ Trợ lý Y tế & Tìm kiếm Trực tuyến<br/>(Gemini Live Search Grounding)"]
         E7["Động cơ Phân tích Mật độ Điểm nóng Không gian<br/>(Spatial Point Clustering & KDE)"]
     end
@@ -1014,7 +1014,7 @@ sequenceDiagram
 *Hình 2.17: Biểu đồ trình tự - Người dân gửi phản ánh dịch tễ & nhận khuyến nghị xử lý*
 
 #### 2.6.2. Trình tự AI Gemini đánh giá rủi ro đa chiều & tạo kế hoạch can thiệp
-Trình tự tích hợp giữa XGBoost, dữ liệu phản ánh cộng đồng và mô hình Google Gemini 2.5 Flash:
+Trình tự tích hợp giữa XGBoost, dữ liệu phản ánh cộng đồng và mô hình Google Gemini 3.5 Flash-Lite:
 
 ```mermaid
 sequenceDiagram
@@ -1039,7 +1039,7 @@ sequenceDiagram
     Calc-->>UI: Multi-modal Risk Index = 82.4 / 100 (CẤP BÁO ĐỘNG ĐỎ)
     
     UI->>Advisor: evaluate_multi_modal_risk(risk_context)
-    Advisor->>Advisor: Gọi Google Gemini 2.5 Flash với Structured JSON Prompt
+    Advisor->>Advisor: Gọi Google Gemini 3.5 Flash-Lite với Structured JSON Prompt
     Advisor-->>UI: JSON Advisory: Báo cáo dịch tễ, phân tích tương quan mưa - bọ gậy, đề xuất 3 tọa độ phun hóa chất khẩn cấp
     UI-->>Officer: Hiển thị Thẻ Báo Động Đỏ & Dự thảo Kế hoạch Điều phối Xe Dập Dịch
 ```
@@ -1106,7 +1106,7 @@ Hệ thống được phát triển và thử nghiệm trên môi trường máy
 - **Cấu hình môi trường (`.env`):**
   ```env
   GEMINI_API_KEY=AIzaSy...your_gemini_api_key_here
-  GEMINI_MODEL=gemini-2.5-flash
+  GEMINI_MODEL=gemini-3.5-flash-lite
   MONGODB_URI=mongodb+srv://user:pass@cluster.mongodb.net/?retryWrites=true&w=majority
   MONGODB_DB_NAME=dengue_prediction_db
   WEATHERAPI_KEY=your_weatherapi_key_here
@@ -1162,7 +1162,7 @@ Mô hình dự báo đệ quy đa bước sinh ra số ca mắc ước tính cho
 - Các phản ánh được gắn mã định danh chuẩn `RP-YYYYMMDD-XXXX`, lưu trữ trên MongoDB Atlas và hiển thị tức thì trên bản đồ dưới dạng MarkerCluster đa màu sắc. Người dân xung quanh có thể xem, theo dõi và đóng góp bình luận vào cùng một phản ánh để cung cấp thêm bằng chứng thực địa.
 
 #### 3.2.4. Phân hệ Trí tuệ Nhân tạo Đánh giá Rủi ro Đa chiều & Mô phỏng Kịch bản
-- **Đánh giá rủi ro đa chiều:** Hệ thống tự động tổng hợp số liệu ca bệnh dự báo từ XGBoost, các chỉ số khí tượng trạm quan trắc địa phương và mật độ các phản ánh bọ gậy trong bán kính 500m gửi đến Google Gemini 2.5 Flash. Kết quả trả về gồm Chỉ số Rủi ro Đa chiều ($RiskIndex$), phân tích tương quan giữa đợt mưa lớn với mật độ lăng quăng, phân tầng mức độ rủi ro và xuất 3 khuyến nghị can thiệp dịch tễ trọng tâm kèm tọa độ ưu tiên.
+- **Đánh giá rủi ro đa chiều:** Hệ thống tự động tổng hợp số liệu ca bệnh dự báo từ XGBoost, các chỉ số khí tượng trạm quan trắc địa phương và mật độ các phản ánh bọ gậy trong bán kính 500m gửi đến Google Gemini 3.5 Flash-Lite. Kết quả trả về gồm Chỉ số Rủi ro Đa chiều ($RiskIndex$), phân tích tương quan giữa đợt mưa lớn với mật độ lăng quăng, phân tầng mức độ rủi ro và xuất 3 khuyến nghị can thiệp dịch tễ trọng tâm kèm tọa độ ưu tiên.
 - **Mô phỏng kịch bản (Scenario Simulation):** Cho phép chuyên gia nhập các giả định về lượng mưa, độ ẩm, chỉ số bọ gậy Breteau Index (BI) và mức độ can thiệp dập dịch. Mô hình AI định lượng chính xác tỷ lệ biến động ($\Delta\%$) so với số ca nền, giúp các nhà quản lý y tế lập kế hoạch phân bổ hóa chất dập dịch trước mùa mưa.
 
 #### 3.2.5. Phân hệ Trợ lý Y tế AI trực tuyến và phát hiện ca nguy cấp 115
@@ -1209,7 +1209,7 @@ Thử nghiệm trên tập mẫu 500 địa chỉ lâm sàng thực tế đượ
 #### 3.3.3. Đánh giá hiệu năng và thời gian phản hồi của hệ thống
 - Tốc độ truy vấn và dựng lớp GeoJSON trên bản đồ Leaflet: dưới 1.2 giây cho 24 quận/huyện và hàng trăm tuyến đường.
 - Tốc độ xử lý ghi nhận phản ánh cộng đồng vào MongoDB Atlas: dưới 150ms.
-- Tốc độ tính toán Chỉ số Rủi ro Đa chiều và sinh khuyến nghị AI từ Gemini 2.5 Flash: từ 2.0 đến 3.5 giây.
+- Tốc độ tính toán Chỉ số Rủi ro Đa chiều và sinh khuyến nghị AI từ Gemini 3.5 Flash-Lite: từ 2.0 đến 3.5 giây.
 
 #### 3.3.4. Kết quả kiểm thử tự động (Unit & Integration Tests)
 Toàn bộ mã nguồn hệ thống được kiểm thử tự động bằng framework `unittest` qua lệnh:
@@ -1238,7 +1238,7 @@ Sau quá trình nghiên cứu lý thuyết và hiện thực hóa phần mềm n
 2. **Hiện thực hóa mô hình học máy XGBoost dự báo đệ quy đa biến khí hậu:** Giảm sai số RMSE xuống 12.45 ca/tháng nhờ tích hợp đặc trưng lượng giác chu kỳ và hệ thống biến trễ môi trường - khí tượng (mưa, nhiệt độ, độ ẩm, tương tác nhiệt-ẩm, PM2.5).
 3. **Phát triển công cụ trực quan hóa địa lý GIS Geodesic Buffer:** Phân tầng nguy cơ 4 màu sắc và dựng đa giác vùng đệm tròn chuẩn xác (100m – 2000m) xuất ra GeoJSON WGS84 phục vụ các phần mềm GIS chuyên nghiệp.
 4. **Hiện thực hóa phân hệ Phản ánh Dịch tễ Không gian Cộng đồng (Spatial Crowdsourcing):** Cung cấp kênh số hóa hai chiều để người dân ghim tọa độ ổ bọ gậy, điểm nước đọng và gửi ý kiến thực địa; hỗ trợ cán bộ y tế xác minh và khoanh vùng dập dịch kịp thời.
-5. **Tiên phong ứng dụng Generative AI thế hệ mới:** Tích hợp thành công Google Gemini 2.5 Flash phục vụ tính toán Chỉ số Rủi ro Đa chiều (Multi-modal Risk Index), mô phỏng kịch bản biến đổi môi trường theo chỉ số bọ gậy Breteau Index (BI) và Chatbot trực tuyến có neo tìm kiếm thời gian thực phát hiện ca nguy cấp 115.
+5. **Tiên phong ứng dụng Generative AI thế hệ mới:** Tích hợp thành công Google Gemini 3.5 Flash-Lite phục vụ tính toán Chỉ số Rủi ro Đa chiều (Multi-modal Risk Index), mô phỏng kịch bản biến đổi môi trường theo chỉ số bọ gậy Breteau Index (BI) và Chatbot trực tuyến có neo tìm kiếm thời gian thực phát hiện ca nguy cấp 115.
 
 ### 2. Những kiến thức, kỹ năng và kinh nghiệm tích lũy
 - **Về lý thuyết:** Nắm vững bản chất toán học của các thuật toán tăng cường gradient (XGBoost), nguyên lý chuỗi Taylor bậc hai, phương pháp luận dự báo chuỗi thời gian đệ quy, phép biến đổi hình học Geodesic trên mặt ellipsoid Trái Đất, phương pháp đánh giá rủi ro dịch tễ học và cơ chế suy luận của các mô hình ngôn ngữ lớn (LLM).
@@ -1268,7 +1268,7 @@ Sau quá trình nghiên cứu lý thuyết và hiện thực hóa phần mềm n
 2. **Cấu hình file `.env` tại thư mục gốc:**
    ```env
    GEMINI_API_KEY=AIzaSy...your_gemini_api_key_here
-   GEMINI_MODEL=gemini-2.5-flash
+   GEMINI_MODEL=gemini-3.5-flash-lite
    MONGODB_URI=mongodb+srv://username:password@cluster.mongodb.net/?retryWrites=true&w=majority
    MONGODB_DB_NAME=dengue_prediction_db
    WEATHERAPI_KEY=your_weatherapi_key_here
@@ -1384,7 +1384,7 @@ def generate_multi_modal_advisory(client, risk_context: dict) -> str:
     3. Đề xuất 3 hành động can thiệp khẩn cấp (Phun hóa chất dập dịch, diệt bọ gậy, tuyên truyền).
     """
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3.5-flash-lite",
         contents=prompt
     )
     return response.text
