@@ -15,12 +15,15 @@ import pandas as pd
 import streamlit as st
 
 try:
-    from . import experiment_v2_service, kaf_layout, map_pins_service, ui_theme as ui
+    from . import experiment_v2_service, geo_scope_service, kaf_layout, map_pins_service, ui_theme as ui
+    from .booking.doctor_auth import DoctorAuthService, get_role_label, has_permission
 except ImportError:
     import experiment_v2_service
+    import geo_scope_service
     import kaf_layout
     import map_pins_service
     import ui_theme as ui
+    from booking.doctor_auth import DoctorAuthService, get_role_label, has_permission
 
 
 def _esc(val: Any) -> str:
@@ -103,29 +106,33 @@ def render_top_navbar(
             return
 
         if view_mode == "hcdc_portal":
-            c_brand, c_tabs, c_user, c_out = st.columns([2.1, 4.4, 1.7, 1.3], gap="small")
+            c_brand, c_tabs, c_user, c_out = st.columns([1.85, 5.1, 1.85, 1.1], gap="small")
             with c_brand:
                 st.markdown(
                     """
                     <div class="dw-brand-box">
                         <span class="dw-brand-mark">HCDC</span>
                         <div>
-                            <div class="dw-brand-text">SXH · Cán bộ HCDC</div>
-                            <div class="dw-brand-sub">Điều hành &amp; Quản trị</div>
+                            <div class="dw-brand-text">SXH · Quản trị HCDC</div>
+                            <div class="dw-brand-sub">Điều hành &amp; Phân quyền</div>
                         </div>
                     </div>
                     """,
                     unsafe_allow_html=True,
                 )
             with c_tabs:
-                t1, t2, t3, t4 = st.columns(4, gap="small")
-                nav_items = [
-                    (t1, "overview", "📊 Tổng quan"),
-                    (t2, "pins", "📍 Phản ánh"),
-                    (t3, "data", "📂 Dữ liệu"),
-                    (t4, "account", "⚙️ Tài khoản"),
-                ]
-                for col_w, page_key, page_label in nav_items:
+                nav_items = [("overview", "📊 Tổng quan")]
+                if has_permission(doctor_profile, "moderate_comments") or has_permission(doctor_profile, "manage_clusters"):
+                    nav_items.append(("pins", "📍 Phản ánh"))
+                nav_items.append(("hcdc_updates", "📡 HCDC"))
+                if has_permission(doctor_profile, "manage_accounts"):
+                    nav_items.append(("admin_users", "👥 Phân quyền"))
+                if has_permission(doctor_profile, "manage_data_export"):
+                    nav_items.append(("data", "📂 Dữ liệu"))
+                nav_items.append(("account", "⚙️ Tài khoản"))
+
+                tab_cols = st.columns(len(nav_items), gap="small")
+                for col_w, (page_key, page_label) in zip(tab_cols, nav_items):
                     with col_w:
                         btn_type = "primary" if hcdc_page == page_key else "secondary"
                         if st.button(page_label, key=f"hcdc_nav_{page_key}", type=btn_type, use_container_width=True):
@@ -135,23 +142,22 @@ def render_top_navbar(
                 doc_name = (
                     doctor_profile.get("full_name") if isinstance(doctor_profile, dict) else getattr(doctor_profile, "full_name", "")
                 ) or st.session_state.get("auth_doctor_name", "Cán bộ HCDC")
+                role_lbl = get_role_label(doctor_profile) if doctor_profile else "🛡️ Cán bộ HCDC"
+                scope_txt = geo_scope_service.format_scope_summary(doctor_profile) if doctor_profile else "Toàn TP.HCM"
                 st.markdown(
                     f"""
                     <div style="background:#E6F4F1;border:1px solid #99F6E4;border-radius:12px;
-                                padding:8px 12px;font-size:14px;font-weight:700;color:#0F5E59;line-height:1.25;">
-                        🛡️ {_esc(doc_name)}<br/>
-                        <span style="font-size:12px;font-weight:500;color:#334155;">Đang trực HCDC</span>
+                                padding:7px 10px;font-size:13px;font-weight:700;color:#0F5E59;line-height:1.25;">
+                        {_esc(doc_name)}<br/>
+                        <span style="font-size:11px;font-weight:600;color:#0F766E;">{_esc(role_lbl)}</span><br/>
+                        <span style="font-size:11px;font-weight:500;color:#334155;">{_esc(scope_txt)}</span>
                     </div>
                     """,
                     unsafe_allow_html=True,
                 )
             with c_out:
-                if st.button("🚪 Đăng xuất", key="hcdc_nav_logout", use_container_width=True):
+                if st.button("🚪 Thoát", key="hcdc_nav_logout", use_container_width=True):
                     try:
-                        try:
-                            from .booking.doctor_auth import DoctorAuthService
-                        except ImportError:
-                            from booking.doctor_auth import DoctorAuthService
                         auth_svc = st.session_state.get("hcdc_auth_service") or DoctorAuthService()
                         token = st.session_state.get("auth_token") or st.session_state.get("hcdc_session_token")
                         if token:
@@ -163,6 +169,8 @@ def render_top_navbar(
                     st.session_state["auth_doctor"] = None
                     st.session_state["hcdc_doctor_profile"] = None
                     st.session_state["auth_role"] = "Người dân / Bệnh nhân"
+                    st.session_state["auth_role_code"] = ""
+                    st.session_state["hcdc_active_page"] = "overview"
                     st.session_state["active_view"] = "public"
                     st.rerun()
             return
@@ -187,6 +195,7 @@ def render_top_navbar(
                 """
                 <div class="dw-nav-links">
                     <a class="dw-nav-pill" href="#sec-tong-quan">Tổng quan</a>
+                    <a class="dw-nav-pill" href="#sec-dien-bien-hcdc">Diễn biến HCDC</a>
                     <a class="dw-nav-pill" href="#sec-ban-do">Bản đồ</a>
                     <a class="dw-nav-pill" href="#sec-du-bao">Sơ đồ &amp; Dự báo</a>
                     <a class="dw-nav-pill" href="#sec-tro-ly">Hỏi trợ lý</a>
@@ -393,6 +402,107 @@ def render_home_hero_and_actions(
                 _show_prevention_dialog()
 
 
+def render_hcdc_live_bulletin_strip(
+    bulletin_container,
+    update_state: Optional[Dict[str, Any]] = None,
+) -> None:
+    """Hiển thị khối diễn biến dịch sốt xuất huyết mới nhất tự động cập nhật từ HCDC TP.HCM."""
+    if not isinstance(update_state, dict):
+        return
+    brief = update_state.get("latest_brief") or {}
+    bulletins = list(update_state.get("bulletins") or [])
+    last_run = str(update_state.get("last_run_at") or "").strip()
+    cfg = update_state.get("config") or {}
+    interval_h = int(cfg.get("interval_hours") or 6)
+    auto_on = bool(cfg.get("auto_enabled", True))
+
+    wk = brief.get("epi_week")
+    yr = brief.get("year")
+    wc = brief.get("weekly_cases")
+    cum = brief.get("ytd_cumulative")
+    pct = brief.get("pct_vs_4w_avg")
+    alert_lvl = str(brief.get("alert_level") or "🟡 Đang theo dõi")
+    hotspots = list(brief.get("hotspot_areas") or [])
+    summary_pts = list(brief.get("summary_points") or [])
+    src_name = str(brief.get("source") or "HCDC TP.HCM")
+    src_url = str(brief.get("url") or "https://hcdc.vn")
+
+    wk_str = f"Tuần {wk}/{yr}" if wk else "Mới nhất"
+    wc_str = f"{_fmt_int(wc)} ca" if wc is not None else "Đang cập nhật"
+    cum_str = f"{_fmt_int(cum)} ca" if cum is not None else "—"
+    pct_str = ""
+    if pct is not None:
+        sign = "+" if float(pct) > 0 else ""
+        pct_str = f" ({sign}{float(pct):.1f}% so TB 4 tuần)".replace(".", ",")
+
+    status_pill = (
+        f"🔄 Tự động cập nhật mỗi {interval_h}h · Lần quét gần nhất: {last_run}"
+        if (auto_on and last_run)
+        else (f"🔄 Tự động cập nhật mỗi {interval_h}h · Sẵn sàng quét" if auto_on else "⏸️ Đang tạm dừng quét tự động")
+    )
+
+    with bulletin_container:
+        st.markdown('<div id="sec-dien-bien-hcdc"></div>', unsafe_allow_html=True)
+        with st.container(border=True):
+            st.markdown(
+                f"""
+                <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+                  <div>
+                    <div style="font-size:19px;font-weight:800;color:#0F172A;">
+                      📢 Diễn biến Dịch Sốt xuất huyết Mới nhất — Thông báo HCDC TP.HCM
+                    </div>
+                    <div style="font-size:13px;color:#475569;margin-top:2px;">
+                      Nguồn chính thức: <strong>{_esc(src_name)}</strong>
+                    </div>
+                  </div>
+                  <span style="background:#EFF6FF;color:#1E40AF;border:1px solid #BFDBFE;border-radius:999px;
+                               padding:5px 12px;font-size:13px;font-weight:700;">
+                    {_esc(status_pill)}
+                  </span>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;margin-bottom:12px;">
+                  <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:10px 12px;">
+                    <div style="font-size:12px;color:#64748B;font-weight:700;">KỲ BÁO CÁO</div>
+                    <div style="font-size:18px;font-weight:800;color:#0F172A;">{_esc(wk_str)}</div>
+                  </div>
+                  <div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:12px;padding:10px 12px;">
+                    <div style="font-size:12px;color:#991B1B;font-weight:700;">CA MẮC TUẦN</div>
+                    <div style="font-size:18px;font-weight:800;color:#B91C1C;">{_esc(wc_str)}</div>
+                    <div style="font-size:12px;color:#7F1D1D;">{_esc(pct_str)}</div>
+                  </div>
+                  <div style="background:#F0FDFA;border:1px solid #99F6E4;border-radius:12px;padding:10px 12px;">
+                    <div style="font-size:12px;color:#0F5E59;font-weight:700;">TÍCH LŨY NĂM</div>
+                    <div style="font-size:18px;font-weight:800;color:#0F766E;">{_esc(cum_str)}</div>
+                  </div>
+                  <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:12px;padding:10px 12px;">
+                    <div style="font-size:12px;color:#92400E;font-weight:700;">MỨC CẢNH BÁO</div>
+                    <div style="font-size:17px;font-weight:800;color:#B45309;">{_esc(alert_lvl)}</div>
+                  </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+            if summary_pts:
+                st.markdown("\n".join(f"- {pt}" for pt in summary_pts[:3]))
+            if hotspots:
+                st.caption(f"📍 **Khu vực HCDC lưu ý trong thông báo:** {', '.join(hotspots)}")
+            if src_url.startswith(("http://", "https://")):
+                st.markdown(f"🔗 [Xem thông báo gốc từ {_esc(src_name)}]({src_url})")
+
+            if bulletins:
+                with st.expander(f"📰 Xem danh sách thông báo chính thức ({len(bulletins)} bản tin gần nhất)", expanded=False):
+                    for b in bulletins[:10]:
+                        b_title = str(b.get("title") or "").strip()
+                        b_url = str(b.get("url") or "").strip()
+                        b_src = str(b.get("source") or "HCDC").strip()
+                        b_pub = str(b.get("published_at") or "").strip()
+                        if b_url.startswith(("http://", "https://")):
+                            st.markdown(f"- **[{_esc(b_title)}]({b_url})** — _{_esc(b_src)}_ ({_esc(b_pub)})")
+                        else:
+                            st.markdown(f"- **{_esc(b_title)}** — _{_esc(b_src)}_ ({_esc(b_pub)})")
+
+
 # =============================================================================
 # 3. SECTION 2 TOP-5 STRIP (SWAPPED ABOVE MAP) & 3 LEGEND CARDS
 # =============================================================================
@@ -548,6 +658,7 @@ def render_social_x_feed(
     *,
     is_officer: bool = False,
     officer_name: str = "",
+    officer_profile: Any = None,
 ) -> None:
     """Render X-style community feed for pinned map reports with dynamic top-rated comments."""
     st.markdown("---")
@@ -663,7 +774,14 @@ def render_social_x_feed(
         comment = pin.get("comment") or ""
         upvotes = int(pin.get("upvotes") or 0)
         downvotes = int(pin.get("downvotes") or 0)
-        replies = list(pin.get("replies") or [])
+        all_replies = list(pin.get("replies") or [])
+        replies = [
+            r for r in all_replies
+            if is_officer or (not r.get("hidden") and r.get("status") != "spam")
+        ]
+        dist_txt = str(pin.get("district") or "").strip()
+        ward_txt = str(pin.get("ward") or "").strip()
+        geo_tag = f" · 🏙️ {ward_txt + ', ' if ward_txt else ''}{dist_txt}" if dist_txt else ""
         verified_badge = (
             ' <span style="background:#DCFCE7;color:#166534;font-size:13px;font-weight:700;padding:2px 8px;border-radius:999px;">✓ Đã xác minh HCDC</span>'
             if st_code in ("verified", "spraying", "resolved")
@@ -683,7 +801,7 @@ def render_social_x_feed(
                   <div class="x-avatar">{_esc(_initials(author))}</div>
                   <div>
                     <div class="x-author-name">{_esc(author)}{verified_badge}</div>
-                    <div class="x-author-meta">📍 {_esc(area)} · 🕒 {_esc(created)} · {_esc(cat)}</div>
+                    <div class="x-author-meta">📍 {_esc(area)}{_esc(geo_tag)} · 🕒 {_esc(created)} · {_esc(cat)}</div>
                   </div>
                 </div>
                 <span class="x-status-pill {_status_css_modifier(st_code)}">{_esc(st_label)}</span>
@@ -746,7 +864,10 @@ def render_social_x_feed(
                         r_auth = rep.get("author") or "Người dân"
                         r_is_hcdc = bool(rep.get("is_hcdc", False))
                         r_mod = "x-reply-card--hcdc" if r_is_hcdc else ""
-                        r_badge = " 🛡️ Cán bộ HCDC" if r_is_hcdc else ""
+                        r_role_txt = str(rep.get("author_role") or "").strip()
+                        r_badge = f" {r_role_txt}" if r_role_txt else (" 🛡️ Cán bộ HCDC" if r_is_hcdc else "")
+                        if rep.get("hidden") and is_officer:
+                            r_badge += " · [ĐÃ ẨN]"
                         rc_txt, rc_vote = st.columns([4.5, 1.2], gap="small")
                         with rc_txt:
                             st.markdown(
@@ -783,11 +904,13 @@ def render_social_x_feed(
                         )
                     if st.form_submit_button("Gửi bình luận", use_container_width=True):
                         if (rep_text or "").strip():
+                            off_role = get_role_label(officer_profile) if (is_officer and officer_profile) else ("🛡️ Cán bộ HCDC" if is_officer else "")
                             map_pins_service.add_pin_reply(
                                 pid,
                                 author=rep_author,
                                 content=rep_text,
                                 is_hcdc=is_officer,
+                                author_role=off_role,
                             )
                             st.rerun()
 

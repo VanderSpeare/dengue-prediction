@@ -17,9 +17,10 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 try:
-    from . import paths
+    from . import geo_scope_service, paths
     from .mongo_data_service import mongo_data_service
 except ImportError:
+    import geo_scope_service
     import paths
     from mongo_data_service import mongo_data_service
 
@@ -51,8 +52,54 @@ DISPATCH_TEAMS: List[str] = [
 ]
 
 
+REPLY_STATUS_OPTIONS: Dict[str, str] = {
+    "visible": "✅ Hiển thị",
+    "flagged": "🚩 Cần kiểm tra",
+    "spam": "🚫 Nghi spam",
+    "hidden": "🙈 Đã ẩn",
+}
+
+SPAM_KEYWORDS = (
+    "vay tiền",
+    "vay tien",
+    "tín dụng đen",
+    "tin dung den",
+    "cá độ",
+    "ca do",
+    "lô đề",
+    "lo de",
+    "bán sim",
+    "ban sim",
+    "click link",
+    "kiếm tiền nhanh",
+    "kiem tien nhanh",
+    "http://",
+    "https://",
+)
+
+
+def _normalize_reply_record(rep: Dict[str, Any]) -> Dict[str, Any]:
+    r = dict(rep) if isinstance(rep, dict) else {}
+    r.setdefault("id", str(uuid.uuid4())[:8])
+    r.setdefault("author", "Cán bộ HCDC" if r.get("is_hcdc") else "Người dân")
+    r.setdefault("content", "")
+    r["is_hcdc"] = bool(r.get("is_hcdc", False))
+    r["upvotes"] = int(r.get("upvotes") or 0)
+    r.setdefault("created_at", "")
+    r["hidden"] = bool(r.get("hidden", False))
+    st_val = str(r.get("status") or ("hidden" if r["hidden"] else "visible")).strip().lower()
+    if st_val not in REPLY_STATUS_OPTIONS:
+        st_val = "hidden" if r["hidden"] else "visible"
+    r["status"] = st_val
+    r.setdefault("author_role", "🛡️ Cán bộ HCDC" if r["is_hcdc"] else "")
+    r.setdefault("moderated_by", "")
+    r.setdefault("moderated_at", "")
+    r.setdefault("moderation_reason", "")
+    return r
+
+
 def _normalize_pin_record(pin: Dict[str, Any]) -> Dict[str, Any]:
-    """Đảm bảo mọi bản ghi pin cũ/mới đều có đủ các trường trạng thái quản lý dịch."""
+    """Đảm bảo mọi bản ghi pin cũ/mới đều có đủ các trường trạng thái, địa lý và kiểm duyệt."""
     item = dict(pin)
     st_code = item.get("status") or "pending"
     if st_code not in PIN_STATUS_OPTIONS:
@@ -67,10 +114,46 @@ def _normalize_pin_record(pin: Dict[str, Any]) -> Dict[str, Any]:
     item["downvotes"] = int(item.get("downvotes") or 0)
     if not isinstance(item.get("replies"), list):
         item["replies"] = []
+    else:
+        item["replies"] = [_normalize_reply_record(r) for r in item["replies"]]
     if not isinstance(item.get("history"), list):
         item["history"] = []
     item["hidden"] = bool(item.get("hidden", False))
     item.setdefault("image_b64", "")
+
+    # Ensure geographic metadata for city/district/ward boundary scoping
+    need_geo = (
+        item.get("within_hcmc_boundary") is None
+        or (not str(item.get("district") or "").strip() and (item.get("lat") is not None or item.get("area_name")))
+    )
+    if need_geo:
+        try:
+            geo = geo_scope_service.resolve_pin_geography(
+                item.get("lat"),
+                item.get("lon"),
+                str(item.get("area_name") or ""),
+            )
+            item.setdefault("province", geo["province"])
+            if not str(item.get("district") or "").strip():
+                item["district"] = geo["district"]
+            if not str(item.get("ward") or "").strip():
+                item["ward"] = geo["ward"]
+            if not str(item.get("zone_group") or "").strip():
+                item["zone_group"] = geo["zone_group"]
+            if item.get("within_hcmc_boundary") is None:
+                item["within_hcmc_boundary"] = bool(geo["within_hcmc_boundary"])
+        except Exception:
+            item.setdefault("province", "")
+            item.setdefault("district", "")
+            item.setdefault("ward", "")
+            item.setdefault("zone_group", "")
+            item.setdefault("within_hcmc_boundary", True)
+    else:
+        item["within_hcmc_boundary"] = bool(item.get("within_hcmc_boundary"))
+        item.setdefault("province", "TP. Hồ Chí Minh" if item["within_hcmc_boundary"] else "Ngoài TP.HCM")
+        item.setdefault("district", "")
+        item.setdefault("ward", "")
+        item.setdefault("zone_group", "")
     return item
 
 
@@ -141,11 +224,40 @@ def add_pin(
     author: str = "Người dân",
     area_name: str = "",
     category: str = "💬 Ý kiến khác",
+    province: str = "",
+    district: str = "",
+    ward: str = "",
+    zone_group: str = "",
+    within_hcmc_boundary: Optional[bool] = None,
+    geo_resolver_kwargs: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Thêm một điểm ghim mới kèm ý kiến/bình luận và lưu bền vững."""
+    """Thêm một điểm ghim mới kèm ý kiến/bình luận và thông tin ranh giới hành chính."""
     clean_comment = (comment or "").strip()
     if not clean_comment:
         raise ValueError("Nội dung bình luận không được để trống.")
+
+    geo_info = {
+        "province": province,
+        "district": district,
+        "ward": ward,
+        "zone_group": zone_group,
+        "within_hcmc_boundary": within_hcmc_boundary,
+    }
+    if within_hcmc_boundary is None or not district:
+        resolved = geo_scope_service.resolve_pin_geography(
+            lat, lon, area_name, **(geo_resolver_kwargs or {})
+        )
+        geo_info = {
+            "province": province or resolved["province"],
+            "district": district or resolved["district"],
+            "ward": ward or resolved["ward"],
+            "zone_group": zone_group or resolved["zone_group"],
+            "within_hcmc_boundary": (
+                resolved["within_hcmc_boundary"]
+                if within_hcmc_boundary is None
+                else bool(within_hcmc_boundary)
+            ),
+        }
 
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     pin: Dict[str, Any] = {
@@ -153,6 +265,11 @@ def add_pin(
         "lat": round(float(lat), 6),
         "lon": round(float(lon), 6),
         "area_name": (area_name or "").strip(),
+        "province": str(geo_info.get("province") or "").strip(),
+        "district": str(geo_info.get("district") or "").strip(),
+        "ward": str(geo_info.get("ward") or "").strip(),
+        "zone_group": str(geo_info.get("zone_group") or "").strip(),
+        "within_hcmc_boundary": bool(geo_info.get("within_hcmc_boundary", False)),
         "author": (author or "Người dân").strip() or "Người dân",
         "category": (category or "💬 Ý kiến khác").strip(),
         "comment": clean_comment,
@@ -456,19 +573,27 @@ def add_pin_reply(
     author: str,
     content: str,
     is_hcdc: bool = False,
+    author_role: str = "",
 ) -> _Optional[_Dict[str, _Any]]:
-    """Add a community or verified HCDC comment reply under a pin post."""
+    """Add a community or verified HCDC/scoped-officer comment reply under a pin post."""
     clean_text = (content or "").strip()
     if not pin_id or not clean_text:
         return None
     now_str = _dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+    role_badge = (author_role or ("🛡️ Cán bộ HCDC" if is_hcdc else "")).strip()
     reply: _Dict[str, _Any] = {
         "id": str(_uuid.uuid4())[:8],
         "author": (author or ("Cán bộ HCDC" if is_hcdc else "Người dân")).strip(),
         "content": clean_text,
         "is_hcdc": bool(is_hcdc),
+        "author_role": role_badge,
         "upvotes": 0,
         "created_at": now_str,
+        "hidden": False,
+        "status": "visible",
+        "moderated_by": "",
+        "moderated_at": "",
+        "moderation_reason": "",
     }
     pins = load_pins()
     found = False
@@ -706,3 +831,343 @@ def get_pin_storage_status() -> _Dict[str, _Any]:
         "local_pins_file": str(LOCAL_PINS_FILE),
         "audit_logs_file": str(AUDIT_LOGS_FILE),
     }
+
+
+# ==============================================================================
+# Unified Comment/Reply Moderation & Multi-Criteria Geographic Filtering
+# ==============================================================================
+def is_comment_flagged(text: str, downvotes: int = 0, status: str = "") -> tuple[bool, str]:
+    """Nhận diện bình luận/phản ánh nghi spam hoặc bị cộng đồng báo cáo nhiều."""
+    st_low = str(status or "").strip().lower()
+    if st_low == "spam":
+        return True, "Đã đánh dấu Spam"
+    if st_low == "flagged":
+        return True, "Cần kiểm tra"
+    if int(downvotes or 0) >= 2:
+        return True, f"Bị báo cáo 'Chưa đúng' ({int(downvotes)} lượt)"
+    txt_low = str(text or "").strip().lower()
+    for kw in SPAM_KEYWORDS:
+        if kw in txt_low:
+            return True, f"Chứa từ khóa nghi spam ('{kw}')"
+    return False, ""
+
+
+def moderate_pin_reply(
+    pin_id: str,
+    reply_id: str,
+    *,
+    hidden: _Optional[bool] = None,
+    status: _Optional[str] = None,
+    delete: bool = False,
+    actor: str = "Cán bộ HCDC",
+    reason: str = "",
+) -> bool:
+    """Ẩn/hiện, đánh dấu spam/duyệt hoặc xóa một bình luận trả lời (reply) dưới ghim."""
+    if not pin_id or not reply_id:
+        return False
+    pins = load_pins()
+    now_str = _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    updated = False
+    action_desc = ""
+
+    for p in pins:
+        if str(p.get("id")) != str(pin_id):
+            continue
+        replies = [_normalize_reply_record(r) for r in (p.get("replies") or [])]
+        new_replies: _List[_Dict[str, _Any]] = []
+        for rep in replies:
+            if str(rep.get("id")) != str(reply_id):
+                new_replies.append(rep)
+                continue
+            updated = True
+            if delete:
+                action_desc = f"Xóa bình luận trả lời #{reply_id}"
+                continue
+            parts: _List[str] = []
+            if hidden is not None:
+                rep["hidden"] = bool(hidden)
+                if hidden and status is None:
+                    rep["status"] = "hidden"
+                elif not hidden and status is None and rep.get("status") == "hidden":
+                    rep["status"] = "visible"
+                parts.append("Ẩn bình luận" if hidden else "Hiện lại bình luận")
+            if status is not None and status in REPLY_STATUS_OPTIONS:
+                rep["status"] = status
+                if status == "hidden":
+                    rep["hidden"] = True
+                elif status == "visible":
+                    rep["hidden"] = False
+                parts.append(f"Trạng thái BL -> {REPLY_STATUS_OPTIONS[status]}")
+            rep["moderated_by"] = actor
+            rep["moderated_at"] = now_str
+            if reason:
+                rep["moderation_reason"] = reason.strip()
+                parts.append(f"Lý do: {reason.strip()}")
+            action_desc = " · ".join(parts) or f"Kiểm duyệt bình luận #{reply_id}"
+            new_replies.append(rep)
+
+        if updated:
+            p["replies"] = new_replies
+            p["updated_at"] = now_str
+            hist = list(p.get("history") or [])
+            hist.append({"at": now_str[:16], "actor": actor, "action": action_desc})
+            p["history"] = hist[-30:]
+        break
+
+    if updated:
+        _persist_all_pins(pins)
+        log_audit_event(actor=actor, action=action_desc, target=f"Phản ánh #{pin_id} / BL #{reply_id}")
+    return updated
+
+
+def bulk_moderate_replies(
+    targets: _List[tuple[str, str]],
+    *,
+    hidden: _Optional[bool] = None,
+    status: _Optional[str] = None,
+    delete: bool = False,
+    actor: str = "Cán bộ HCDC",
+    reason: str = "",
+) -> int:
+    """Kiểm duyệt hàng loạt danh sách cặp (pin_id, reply_id)."""
+    target_set = {(str(pid).strip(), str(rid).strip()) for pid, rid in (targets or []) if pid and rid}
+    if not target_set:
+        return 0
+    pins = load_pins()
+    now_str = _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    changed = 0
+
+    for p in pins:
+        pid = str(p.get("id"))
+        replies = [_normalize_reply_record(r) for r in (p.get("replies") or [])]
+        new_replies: _List[_Dict[str, _Any]] = []
+        pin_touched = False
+        for rep in replies:
+            rid = str(rep.get("id"))
+            if (pid, rid) not in target_set:
+                new_replies.append(rep)
+                continue
+            changed += 1
+            pin_touched = True
+            if delete:
+                continue
+            if hidden is not None:
+                rep["hidden"] = bool(hidden)
+                if hidden and status is None:
+                    rep["status"] = "hidden"
+                elif not hidden and status is None and rep.get("status") == "hidden":
+                    rep["status"] = "visible"
+            if status is not None and status in REPLY_STATUS_OPTIONS:
+                rep["status"] = status
+                if status == "hidden":
+                    rep["hidden"] = True
+                elif status == "visible":
+                    rep["hidden"] = False
+            rep["moderated_by"] = actor
+            rep["moderated_at"] = now_str
+            if reason:
+                rep["moderation_reason"] = reason.strip()
+            new_replies.append(rep)
+        if pin_touched:
+            p["replies"] = new_replies
+            p["updated_at"] = now_str
+
+    if changed > 0:
+        _persist_all_pins(pins)
+        op_lbl = "Xóa" if delete else ("Ẩn" if hidden else ("Hiện lại" if hidden is False else f"Đổi trạng thái {status}"))
+        log_audit_event(
+            actor=actor,
+            action=f"{op_lbl} hàng loạt {changed} bình luận trả lời",
+            target=f"{changed} bình luận",
+        )
+    return changed
+
+
+def _parse_created_dt(val: str) -> _Optional[_dt.datetime]:
+    txt = str(val or "").strip()
+    if not txt:
+        return None
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M:%S"):
+        try:
+            return _dt.datetime.strptime(txt[: len(fmt) + 2], fmt)
+        except Exception:
+            continue
+    try:
+        return _dt.datetime.fromisoformat(txt.replace("Z", "+00:00")).replace(tzinfo=None)
+    except Exception:
+        return None
+
+
+def flatten_all_comments(pins: _List[_Dict[str, _Any]]) -> _List[_Dict[str, _Any]]:
+    """
+    Gộp cả nội dung bài phản ánh gốc (`comment_type="pin"`) và toàn bộ bình luận trả lời
+    (`comment_type="reply"`) thành danh sách phẳng có đầy đủ thông tin địa lý & cờ spam.
+    """
+    items: _List[_Dict[str, _Any]] = []
+    for raw_p in pins or []:
+        p = _normalize_pin_record(raw_p)
+        pid = str(p.get("id", ""))
+        p_down = int(p.get("downvotes") or 0)
+        p_flagged, p_flag_reason = is_comment_flagged(p.get("comment", ""), p_down, p.get("status", ""))
+        items.append(
+            {
+                "item_key": f"pin::{pid}",
+                "comment_type": "pin",
+                "pin_id": pid,
+                "reply_id": "",
+                "author": p.get("author") or "Người dân",
+                "author_role": "",
+                "is_hcdc": False,
+                "content": p.get("comment") or "",
+                "created_at": p.get("created_at") or "",
+                "status": p.get("status") or "pending",
+                "status_label": p.get("status_label") or PIN_STATUS_OPTIONS.get(p.get("status", "pending"), ""),
+                "hidden": bool(p.get("hidden", False)),
+                "upvotes": int(p.get("upvotes") or 0),
+                "downvotes": p_down,
+                "is_flagged": p_flagged,
+                "flag_reason": p_flag_reason,
+                "area_name": p.get("area_name") or "",
+                "category": p.get("category") or "",
+                "province": p.get("province") or "",
+                "district": p.get("district") or "",
+                "ward": p.get("ward") or "",
+                "zone_group": p.get("zone_group") or "",
+                "within_hcmc_boundary": bool(p.get("within_hcmc_boundary", False)),
+                "lat": p.get("lat"),
+                "lon": p.get("lon"),
+                "reply_count": len(p.get("replies") or []),
+            }
+        )
+        for raw_r in p.get("replies") or []:
+            r = _normalize_reply_record(raw_r)
+            rid = str(r.get("id", ""))
+            r_flagged, r_flag_reason = is_comment_flagged(r.get("content", ""), 0, r.get("status", ""))
+            r_st = r.get("status") or ("hidden" if r.get("hidden") else "visible")
+            items.append(
+                {
+                    "item_key": f"reply::{pid}::{rid}",
+                    "comment_type": "reply",
+                    "pin_id": pid,
+                    "reply_id": rid,
+                    "author": r.get("author") or "Người dân",
+                    "author_role": r.get("author_role") or "",
+                    "is_hcdc": bool(r.get("is_hcdc", False)),
+                    "content": r.get("content") or "",
+                    "created_at": r.get("created_at") or "",
+                    "status": r_st,
+                    "status_label": REPLY_STATUS_OPTIONS.get(r_st, "✅ Hiển thị"),
+                    "hidden": bool(r.get("hidden", False)),
+                    "upvotes": int(r.get("upvotes") or 0),
+                    "downvotes": 0,
+                    "is_flagged": r_flagged,
+                    "flag_reason": r_flag_reason,
+                    "area_name": p.get("area_name") or "",
+                    "category": p.get("category") or "",
+                    "province": p.get("province") or "",
+                    "district": p.get("district") or "",
+                    "ward": p.get("ward") or "",
+                    "zone_group": p.get("zone_group") or "",
+                    "within_hcmc_boundary": bool(p.get("within_hcmc_boundary", False)),
+                    "lat": p.get("lat"),
+                    "lon": p.get("lon"),
+                    "reply_count": 0,
+                }
+            )
+    items.sort(key=lambda x: str(x.get("created_at") or ""), reverse=True)
+    return items
+
+
+def filter_comments(
+    comments: _List[_Dict[str, _Any]],
+    *,
+    account_profile: _Any = None,
+    boundary_filter: str = "all",
+    district_filter: str = "Tất cả",
+    ward_filter: str = "Tất cả",
+    status_filter: str = "Tất cả",
+    source_filter: str = "Tất cả",
+    comment_type_filter: str = "Tất cả",
+    keyword: str = "",
+    only_flagged: bool = False,
+    days_window: _Optional[int] = None,
+) -> _List[_Dict[str, _Any]]:
+    """
+    Lọc danh sách bình luận/phản ánh đa tiêu chí:
+    - Bắt buộc khóa chặt theo phạm vi quyền RBAC (`account_profile`) trước tiên.
+    - Sau đó áp dụng các bộ lọc ranh giới TP.HCM, Quận/Huyện, Phường/Xã, loại, trạng thái,
+      nguồn đăng, từ khóa, nghi spam và khoảng thời gian.
+    """
+    result = list(comments or [])
+    if account_profile is not None:
+        result = geo_scope_service.filter_records_by_scope(result, account_profile)
+
+    if boundary_filter == "in_hcmc":
+        result = [c for c in result if bool(c.get("within_hcmc_boundary", False))]
+    elif boundary_filter == "out_hcmc":
+        result = [c for c in result if not bool(c.get("within_hcmc_boundary", False))]
+
+    if district_filter and district_filter not in ("Tất cả", "Tất cả Quận/Huyện"):
+        d_target = geo_scope_service.strip_accents(geo_scope_service.normalize_district(district_filter))
+        result = [
+            c
+            for c in result
+            if geo_scope_service.strip_accents(geo_scope_service.normalize_district(c.get("district", ""))) == d_target
+        ]
+
+    if ward_filter and ward_filter not in ("Tất cả", "Tất cả Phường/Xã"):
+        w_target = geo_scope_service.normalize_ward_key(ward_filter)
+        result = [
+            c
+            for c in result
+            if geo_scope_service.normalize_ward_key(c.get("ward", "")) == w_target
+        ]
+
+    if comment_type_filter == "Bài phản ánh gốc":
+        result = [c for c in result if c.get("comment_type") == "pin"]
+    elif comment_type_filter == "Bình luận trả lời":
+        result = [c for c in result if c.get("comment_type") == "reply"]
+
+    if status_filter and status_filter != "Tất cả":
+        sf_low = status_filter.lower()
+        if "đã ẩn" in sf_low or sf_low == "hidden":
+            result = [c for c in result if bool(c.get("hidden")) or c.get("status") == "hidden"]
+        elif "spam" in sf_low:
+            result = [c for c in result if c.get("status") == "spam"]
+        elif "chờ xác minh" in sf_low:
+            result = [c for c in result if c.get("status") == "pending"]
+        elif "đã xác minh" in sf_low:
+            result = [c for c in result if c.get("status") in ("verified", "spraying", "resolved")]
+        elif "hiển thị" in sf_low or "bình thường" in sf_low:
+            result = [c for c in result if not bool(c.get("hidden")) and c.get("status") not in ("spam", "hidden")]
+
+    if source_filter == "Người dân":
+        result = [c for c in result if not bool(c.get("is_hcdc"))]
+    elif source_filter == "Cán bộ / Bác sĩ":
+        result = [c for c in result if bool(c.get("is_hcdc"))]
+
+    if only_flagged:
+        result = [c for c in result if bool(c.get("is_flagged"))]
+
+    kw = geo_scope_service.strip_accents(keyword)
+    if kw:
+        result = [
+            c
+            for c in result
+            if kw
+            in geo_scope_service.strip_accents(
+                f"{c.get('content', '')} {c.get('author', '')} {c.get('area_name', '')} "
+                f"{c.get('district', '')} {c.get('ward', '')}"
+            )
+        ]
+
+    if days_window and int(days_window) > 0:
+        cutoff = _dt.datetime.now() - _dt.timedelta(days=int(days_window))
+        filtered_time = []
+        for c in result:
+            dt = _parse_created_dt(str(c.get("created_at") or ""))
+            if dt is not None and dt >= cutoff:
+                filtered_time.append(c)
+        result = filtered_time
+
+    return result

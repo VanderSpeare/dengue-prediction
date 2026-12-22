@@ -19,14 +19,42 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 try:
-    from . import map_export_service, map_pins_service, paths
-    from .booking.doctor_auth import DoctorAuthService, PREDEFINED_DOCTORS
+    from . import geo_scope_service, hcdc_epidemic_updater, map_export_service, map_pins_service, paths
+    from .booking.doctor_auth import (
+        ALL_PERMISSIONS,
+        DEFAULT_ROLE_PERMISSIONS,
+        DoctorAuthService,
+        PREDEFINED_DOCTORS,
+        ROLE_ADMIN,
+        ROLE_AREA_MANAGER,
+        ROLE_DOCTOR,
+        ROLE_LABELS,
+        ROLE_WARD_MANAGER,
+        get_role_label,
+        has_permission,
+        is_admin,
+    )
     from .data_processor import load_and_process_new_data
 except ImportError:
+    import geo_scope_service
+    import hcdc_epidemic_updater
     import map_export_service
     import map_pins_service
     import paths
-    from booking.doctor_auth import DoctorAuthService, PREDEFINED_DOCTORS
+    from booking.doctor_auth import (
+        ALL_PERMISSIONS,
+        DEFAULT_ROLE_PERMISSIONS,
+        DoctorAuthService,
+        PREDEFINED_DOCTORS,
+        ROLE_ADMIN,
+        ROLE_AREA_MANAGER,
+        ROLE_DOCTOR,
+        ROLE_LABELS,
+        ROLE_WARD_MANAGER,
+        get_role_label,
+        has_permission,
+        is_admin,
+    )
     from data_processor import load_and_process_new_data
 
 
@@ -54,13 +82,13 @@ def render_hcdc_login_page(hcdc_container) -> None:
                       Hệ thống Điều hành Phòng Chống Sốt Xuất Huyết
                     </h2>
                     <p style="font-size:17px;opacity:0.95;line-height:1.6;">
-                      Không gian làm việc chuyên biệt cho Cán bộ Y tế Dự phòng:
+                      Không gian làm việc phân quyền cho Admin, Bác sĩ, Quản lý Khu vực &amp; Quản lý Phường/Xã:
                     </p>
                     <ul style="font-size:16px;line-height:1.8;padding-left:20px;">
-                      <li><strong>Xác minh nhanh phản ánh người dân</strong> trên bản đồ OpenStreetMap &amp; ArcGIS.</li>
-                      <li><strong>Điều phối đội phun hóa chất &amp; xử lý ổ dịch trọng điểm</strong> theo từng quận/phường.</li>
-                      <li><strong>Nhập liệu Excel / GeoJSON an toàn</strong> với kiểm tra trùng và xuất báo cáo tức thì.</li>
-                      <li><strong>Ghi nhận nhật ký thao tác (Audit Log)</strong> minh bạch toàn bộ quy trình.</li>
+                      <li><strong>Admin phân quyền &amp; cấp tài khoản</strong> Bác sĩ, Quản lý Khu vực theo ranh giới TP.HCM và Quản lý Phường/Xã.</li>
+                      <li><strong>Quản lý &amp; lọc bình luận theo ranh giới</strong> địa chính TP.HCM / Quận / Phường an toàn.</li>
+                      <li><strong>Tự động cập nhật diễn biến HCDC TP.HCM</strong> và duyệt 1 chạm vào số liệu chính thức.</li>
+                      <li><strong>Nhập liệu Excel / GeoJSON &amp; Audit Log</strong> minh bạch toàn bộ quy trình.</li>
                     </ul>
                   </div>
                   <div style="font-size:14px;opacity:0.85;border-top:1px solid rgba(255,255,255,0.22);padding-top:14px;">
@@ -73,8 +101,8 @@ def render_hcdc_login_page(hcdc_container) -> None:
 
         with c_right:
             with st.container(key="hcdc_login_card"):
-                st.markdown("### 🔐 Đăng nhập Cán bộ Y tế")
-                st.caption("Sử dụng tài khoản nội bộ HCDC được cấp để vào trang quản trị.")
+                st.markdown("### 🔐 Đăng nhập Quản trị & Cán bộ HCDC")
+                st.caption("Hỗ trợ tài khoản Admin, Bác sĩ, Quản lý Khu vực TP.HCM và Quản lý Phường/Xã.")
 
                 locked_until = float(st.session_state.get("hcdc_locked_until", 0.0) or 0.0)
                 now_ts = datetime.datetime.now().timestamp()
@@ -107,22 +135,25 @@ def render_hcdc_login_page(hcdc_container) -> None:
                                 _db_conn = _mds.db if getattr(_mds, "is_connected", False) else None
                             except Exception:
                                 _db_conn = None
-                            res = auth_svc.authenticate_doctor(u_name.strip(), u_pass, mongo_db=_db_conn)
-                            if res:
-                                token, profile = res
+                            ok_login, token, profile, err_msg = auth_svc.authenticate_account_detailed(
+                                u_name.strip(), u_pass, mongo_db=_db_conn
+                            )
+                            if ok_login and token and profile:
+                                role_lbl = get_role_label(profile)
                                 st.session_state["auth_token"] = token
                                 st.session_state["hcdc_session_token"] = token
                                 st.session_state["auth_doctor"] = profile
                                 st.session_state["hcdc_doctor_profile"] = profile
-                                st.session_state["auth_role"] = "Cán bộ Y tế / Bác sĩ (HCDC)"
+                                st.session_state["auth_role"] = role_lbl
+                                st.session_state["auth_role_code"] = profile.role
                                 st.session_state["hcdc_failed_attempts"] = 0
                                 st.session_state["hcdc_locked_until"] = 0.0
                                 st.session_state["hcdc_remember_user"] = u_name.strip() if remember_me else ""
                                 st.session_state["active_view"] = "hcdc_portal"
-                                st.session_state["hcdc_active_page"] = "pins"
+                                st.session_state["hcdc_active_page"] = "overview"
                                 map_pins_service.log_audit_event(
                                     actor=profile.full_name,
-                                    action="Đăng nhập cổng cán bộ HCDC",
+                                    action=f"Đăng nhập cổng HCDC ({role_lbl})",
                                     target=profile.username,
                                 )
                                 st.rerun()
@@ -136,7 +167,7 @@ def render_hcdc_login_page(hcdc_container) -> None:
                                         action="Khóa đăng nhập tạm 60s (5 lần sai)",
                                         target="Cổng HCDC",
                                     )
-                                st.warning(f"⚠️ Sai tên đăng nhập hoặc mật khẩu (Lần thử {fails}/5). Vui lòng kiểm tra lại.")
+                                st.warning(f"⚠️ {err_msg or 'Sai tên đăng nhập hoặc mật khẩu.'} (Lần thử {fails}/5)")
 
                 if st.button("← Quay lại trang dành cho Người dân", key="hcdc_login_back_bottom", use_container_width=True):
                     st.session_state["active_view"] = "public"
@@ -152,6 +183,64 @@ def _doc_field(profile: Any, field: str, default: str = "") -> str:
     return str(getattr(profile, field, None) or default)
 
 
+def _get_mongo_db_conn():
+    try:
+        try:
+            from .mongo_data_service import mongo_data_service as _mds
+        except ImportError:
+            from mongo_data_service import mongo_data_service as _mds
+        return _mds.db if getattr(_mds, "is_connected", False) else None
+    except Exception:
+        return None
+
+
+def _render_scope_banner(doctor_profile: Any) -> None:
+    role_lbl = get_role_label(doctor_profile)
+    scope_txt = geo_scope_service.format_scope_summary(doctor_profile)
+    perms = _doc_list(doctor_profile, "permissions")
+    st.markdown(
+        f"""
+        <div style="background:#F0FDFA;border:1.5px solid #99F6E4;border-radius:12px;
+                    padding:10px 14px;margin-bottom:12px;display:flex;flex-wrap:wrap;
+                    align-items:center;justify-content:space-between;gap:8px;">
+          <div>
+            <strong style="color:#0F5E59;">{_esc(role_lbl)}</strong>
+            <span style="color:#334155;margin-left:10px;">📍 Phạm vi ranh giới: <strong>{_esc(scope_txt)}</strong></span>
+          </div>
+          <span style="background:#CCFBF1;color:#115E59;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;">
+            {len(perms)} quyền được cấp
+          </span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def _doc_list(profile: Any, field: str) -> List[Any]:
+    val = profile.get(field) if isinstance(profile, dict) else getattr(profile, field, None)
+    return list(val) if isinstance(val, list) else []
+
+
+def _scope_filter_clusters_df(clusters_df: Optional[pd.DataFrame], doctor_profile: Any) -> pd.DataFrame:
+    if clusters_df is None or clusters_df.empty:
+        return pd.DataFrame()
+    if is_admin(doctor_profile) or _doc_field(doctor_profile, "scope_type", "city") in ("all", "city"):
+        return clusters_df
+    keep_idx = []
+    for idx, row in clusters_df.iterrows():
+        rec = {
+            "lat": row.get("lat"),
+            "lon": row.get("lon"),
+            "province": row.get("province", "TP. Hồ Chí Minh"),
+            "district": row.get("district", ""),
+            "ward": row.get("ward", ""),
+            "area_name": f"{row.get('ward', '')} {row.get('district', '')}".strip(),
+        }
+        if geo_scope_service.is_record_in_scope(rec, doctor_profile):
+            keep_idx.append(idx)
+    return clusters_df.loc[keep_idx].copy()
+
+
 def render_hcdc_portal(
     hcdc_container,
     *,
@@ -164,30 +253,65 @@ def render_hcdc_portal(
     ward_df: Optional[pd.DataFrame] = None,
     pred_df: Optional[pd.DataFrame] = None,
     gis_api: Optional[Dict[str, Any]] = None,
+    hcdc_update_state: Optional[Dict[str, Any]] = None,
+    on_official_cases_updated: Any = None,
 ) -> None:
-    """Render full HCDC Officer workspace matching Hinh_2_11_6 and Hinh_2_11_7."""
+    """Render full HCDC Officer / Admin workspace with RBAC & boundary scoping."""
     officer_name = _doc_field(doctor_profile, "full_name", "Cán bộ HCDC")
-    pins = map_pins_service.load_pins()
+    all_pins = map_pins_service.load_pins()
+    scoped_pins = geo_scope_service.filter_records_by_scope(all_pins, doctor_profile)
+    scoped_clusters = _scope_filter_clusters_df(clusters_df, doctor_profile)
     cluster_actions = map_pins_service.load_cluster_actions()
+    update_state = hcdc_update_state if isinstance(hcdc_update_state, dict) else hcdc_epidemic_updater.load_hcdc_update_state()
 
     with hcdc_container:
         if hcdc_page == "overview":
-            _render_hcdc_overview(pins, clusters_df, cluster_actions, hist_df, officer_name)
+            _render_hcdc_overview(scoped_pins, scoped_clusters, cluster_actions, hist_df, officer_name, doctor_profile, update_state)
         elif hcdc_page == "pins":
-            _render_hcdc_moderation_page(pins, clusters_df, cluster_actions, officer_name)
-        elif hcdc_page == "data":
-            _render_hcdc_data_export_page(
-                pins,
-                hist_df,
-                dist_pred_df,
+            if not (has_permission(doctor_profile, "moderate_comments") or has_permission(doctor_profile, "manage_clusters")):
+                st.warning("⛔ Tài khoản của bạn chưa được cấp quyền kiểm duyệt phản ánh & bình luận.")
+                _render_hcdc_overview(scoped_pins, scoped_clusters, cluster_actions, hist_df, officer_name, doctor_profile, update_state)
+            else:
+                _render_hcdc_moderation_page(
+                    scoped_pins,
+                    scoped_clusters,
+                    cluster_actions,
+                    officer_name,
+                    doctor_profile=doctor_profile,
+                    ward_df=ward_df,
+                    gis_api=gis_api,
+                )
+        elif hcdc_page == "hcdc_updates":
+            _render_hcdc_updates_page(
+                doctor_profile,
                 officer_name,
-                clusters_df=clusters_df,
-                district_df=district_df,
-                ward_df=ward_df,
-                pred_df=pred_df,
-                gis_api=gis_api,
-                cluster_actions=cluster_actions,
+                update_state=update_state,
+                on_official_cases_updated=on_official_cases_updated,
             )
+        elif hcdc_page == "admin_users":
+            if not has_permission(doctor_profile, "manage_accounts"):
+                st.error("⛔ Chỉ tài khoản Quản trị viên (Admin) mới có quyền truy cập trang Phân quyền & Cấp tài khoản.")
+                _render_hcdc_overview(scoped_pins, scoped_clusters, cluster_actions, hist_df, officer_name, doctor_profile, update_state)
+            else:
+                _render_hcdc_admin_users_page(doctor_profile, ward_df=ward_df, gis_api=gis_api)
+        elif hcdc_page == "data":
+            if not has_permission(doctor_profile, "manage_data_export"):
+                st.warning("⛔ Tài khoản của bạn chưa được cấp quyền Nhập/Xuất dữ liệu.")
+                _render_hcdc_overview(scoped_pins, scoped_clusters, cluster_actions, hist_df, officer_name, doctor_profile, update_state)
+            else:
+                _render_hcdc_data_export_page(
+                    scoped_pins,
+                    hist_df,
+                    dist_pred_df,
+                    officer_name,
+                    clusters_df=scoped_clusters,
+                    district_df=district_df,
+                    ward_df=ward_df,
+                    pred_df=pred_df,
+                    gis_api=gis_api,
+                    cluster_actions=cluster_actions,
+                    doctor_profile=doctor_profile,
+                )
         else:
             _render_hcdc_account_page(doctor_profile)
 
@@ -198,18 +322,23 @@ def _render_hcdc_overview(
     cluster_actions: Dict[str, Any],
     hist_df: pd.DataFrame,
     officer_name: str,
+    doctor_profile: Any = None,
+    update_state: Optional[Dict[str, Any]] = None,
 ) -> None:
     st.markdown(f"## 📊 Tổng quan Điều hành HCDC — Xin chào, {officer_name}")
+    if doctor_profile is not None:
+        _render_scope_banner(doctor_profile)
     pending_n = sum(1 for p in pins if p.get("status") == "pending")
     spraying_n = sum(1 for p in pins if p.get("status") == "spraying")
     resolved_n = sum(1 for p in pins if p.get("status") == "resolved")
     cluster_n = len(clusters_df) if clusters_df is not None else 0
+    total_replies = sum(len(p.get("replies") or []) for p in pins)
 
     st.markdown(
         f"""
         <div class="hcdc-stat-row">
-          <div class="hcdc-stat-card"><div style="color:#92400E;font-weight:700;">⏳ Chờ xác minh</div><div class="hcdc-stat-num">{pending_n}</div></div>
-          <div class="hcdc-stat-card"><div style="color:#1E40AF;font-weight:700;">🚒 Đang phun thuốc</div><div class="hcdc-stat-num">{spraying_n}</div></div>
+          <div class="hcdc-stat-card"><div style="color:#92400E;font-weight:700;">⏳ Chờ xác minh (trong phạm vi)</div><div class="hcdc-stat-num">{pending_n}</div></div>
+          <div class="hcdc-stat-card"><div style="color:#1E40AF;font-weight:700;">💬 Bình luận phản hồi</div><div class="hcdc-stat-num">{total_replies}</div></div>
           <div class="hcdc-stat-card"><div style="color:#0F5E59;font-weight:700;">🛡️ Đã xử lý an toàn</div><div class="hcdc-stat-num">{resolved_n}</div></div>
           <div class="hcdc-stat-card"><div style="color:#B91C1C;font-weight:700;">🔥 Điểm nóng dịch tễ</div><div class="hcdc-stat-num">{cluster_n}</div></div>
         </div>
@@ -217,26 +346,49 @@ def _render_hcdc_overview(
         unsafe_allow_html=True,
     )
 
-    q1, q2, q3 = st.columns(3, gap="medium")
-    with q1:
-        if st.button("📍 Vào duyệt phản ánh cộng đồng →", key="ov_go_pins", type="primary", use_container_width=True):
+    if isinstance(update_state, dict):
+        brief = update_state.get("latest_brief") or {}
+        pending_drafts_n = sum(1 for d in (update_state.get("pending_drafts") or []) if d.get("status") == "pending")
+        st.info(
+            f"📡 **Cập nhật HCDC TP.HCM:** {brief.get('alert_level', '🟡 Đang theo dõi')} · "
+            f"Lần quét gần nhất: **{update_state.get('last_run_at') or 'Chưa quét'}**"
+            + (f" · **{pending_drafts_n} bản nháp số liệu tuần mới chờ Admin duyệt**" if pending_drafts_n and is_admin(doctor_profile) else "")
+        )
+
+    q_cols = st.columns(4, gap="medium")
+    with q_cols[0]:
+        if st.button("📍 Phản ánh & Lọc bình luận →", key="ov_go_pins", type="primary", use_container_width=True):
             st.session_state["hcdc_active_page"] = "pins"
             st.rerun()
-    with q2:
-        if st.button("📂 Nhập Excel / GeoJSON & Xuất báo cáo →", key="ov_go_data", use_container_width=True):
-            st.session_state["hcdc_active_page"] = "data"
+    with q_cols[1]:
+        if st.button("📡 Diễn biến HCDC tự động →", key="ov_go_updates", use_container_width=True):
+            st.session_state["hcdc_active_page"] = "hcdc_updates"
             st.rerun()
-    with q3:
-        if st.button("🗺️ Quay lại xem bản đồ công khai", key="ov_go_public", use_container_width=True):
+    with q_cols[2]:
+        if has_permission(doctor_profile, "manage_accounts"):
+            if st.button("👥 Phân quyền & Cấp tài khoản →", key="ov_go_admin_users", use_container_width=True):
+                st.session_state["hcdc_active_page"] = "admin_users"
+                st.rerun()
+        elif has_permission(doctor_profile, "manage_data_export"):
+            if st.button("📂 Dữ liệu & Báo cáo →", key="ov_go_data", use_container_width=True):
+                st.session_state["hcdc_active_page"] = "data"
+                st.rerun()
+        else:
+            if st.button("⚙️ Thông tin tài khoản →", key="ov_go_acc", use_container_width=True):
+                st.session_state["hcdc_active_page"] = "account"
+                st.rerun()
+    with q_cols[3]:
+        if st.button("🗺️ Quay lại trang Người dân", key="ov_go_public", use_container_width=True):
             st.session_state["active_view"] = "public"
             st.rerun()
 
-    st.markdown("### 📜 Nhật ký thao tác gần nhất")
-    logs = map_pins_service.load_audit_logs(limit=10)
-    if logs:
-        st.dataframe(pd.DataFrame(logs), use_container_width=True, hide_index=True)
-    else:
-        st.info("Chưa có thao tác nào được ghi nhận trong phiên.")
+    if has_permission(doctor_profile, "view_audit_logs"):
+        st.markdown("### 📜 Nhật ký thao tác gần nhất")
+        logs = map_pins_service.load_audit_logs(limit=10)
+        if logs:
+            st.dataframe(pd.DataFrame(logs), use_container_width=True, hide_index=True)
+        else:
+            st.info("Chưa có thao tác nào được ghi nhận trong phiên.")
 
 
 def _render_hcdc_moderation_page(
@@ -244,9 +396,19 @@ def _render_hcdc_moderation_page(
     clusters_df: pd.DataFrame,
     cluster_actions: Dict[str, Any],
     officer_name: str,
+    *,
+    doctor_profile: Any = None,
+    ward_df: Optional[pd.DataFrame] = None,
+    gis_api: Optional[Dict[str, Any]] = None,
 ) -> None:
-    st.markdown("## 📍 Quản lý Phản ánh & Điều phối Ổ dịch (HCDC)")
-    tab_pins, tab_clusters = st.tabs(["📌 Phản ánh cộng đồng trên bản đồ", "🔥 Điều phối ổ dịch trọng điểm"])
+    st.markdown("## 📍 Quản lý Phản ánh, Lọc Bình luận & Điều phối Ổ dịch")
+    if doctor_profile is not None:
+        _render_scope_banner(doctor_profile)
+    tab_pins, tab_comments, tab_clusters = st.tabs([
+        "📌 Phản ánh cộng đồng trên bản đồ",
+        "💬 Quản lý & Lọc Bình luận",
+        "🔥 Điều phối ổ dịch trọng điểm",
+    ])
 
     with tab_pins:
         cnt_pending = sum(1 for p in pins if p.get("status") == "pending")
@@ -426,6 +588,15 @@ def _render_hcdc_moderation_page(
                             for h in reversed(hist):
                                 st.markdown(f"- **{h.get('at')}** ({h.get('actor')}): {h.get('action')}")
 
+    with tab_comments:
+        _render_comments_filter_tab(
+            pins=pins,
+            officer_name=officer_name,
+            doctor_profile=doctor_profile,
+            ward_df=ward_df,
+            gis_api=gis_api,
+        )
+
     with tab_clusters:
         st.markdown("### 🔥 Điều phối Ổ dịch trọng điểm (Tuyến phố / Khu vực)")
         if clusters_df is None or clusters_df.empty:
@@ -461,6 +632,751 @@ def _render_hcdc_moderation_page(
                     st.rerun()
 
 
+def _render_comments_filter_tab(
+    *,
+    pins: List[Dict[str, Any]],
+    officer_name: str,
+    doctor_profile: Any,
+    ward_df: Optional[pd.DataFrame],
+    gis_api: Optional[Dict[str, Any]],
+) -> None:
+    """Tab Quản lý & Lọc Bình luận đa tiêu chí theo ranh giới TP.HCM / Quận / Phường."""
+    districts_gj = _safe_call_gis(gis_api, "load_hcmc_dist_gj")
+    wards_gj = _safe_call_gis(gis_api, "load_hcmc_ward_gj")
+    catalog = geo_scope_service.get_hcmc_admin_catalog(
+        districts_gj=districts_gj, wards_gj=wards_gj, ward_df=ward_df
+    )
+
+    all_comments = map_pins_service.flatten_all_comments(pins)
+    scoped_comments = (
+        geo_scope_service.filter_records_by_scope(all_comments, doctor_profile)
+        if doctor_profile is not None
+        else all_comments
+    )
+
+    cnt_total = len(scoped_comments)
+    cnt_pins = sum(1 for c in scoped_comments if c.get("comment_type") == "pin")
+    cnt_reps = sum(1 for c in scoped_comments if c.get("comment_type") == "reply")
+    cnt_flag = sum(1 for c in scoped_comments if c.get("is_flagged") or c.get("hidden") or c.get("status") == "spam")
+
+    st.markdown(
+        f"""
+        <div class="hcdc-stat-row">
+          <div class="hcdc-stat-card"><div style="font-weight:700;color:#0F5E59;">💬 Tổng bình luận</div><div class="hcdc-stat-num">{cnt_total}</div></div>
+          <div class="hcdc-stat-card"><div style="font-weight:700;color:#1E40AF;">📌 Bài phản ánh gốc</div><div class="hcdc-stat-num">{cnt_pins}</div></div>
+          <div class="hcdc-stat-card"><div style="font-weight:700;color:#475569;">↩️ Bình luận trả lời</div><div class="hcdc-stat-num">{cnt_reps}</div></div>
+          <div class="hcdc-stat-card" style="background:#FEF2F2;"><div style="font-weight:700;color:#991B1B;">🚩 Nghi spam / Đã ẩn</div><div class="hcdc-stat-num">{cnt_flag}</div></div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    # Restrict district/ward dropdown choices to account scope
+    account_admin = is_admin(doctor_profile)
+    scope_type = _doc_field(doctor_profile, "scope_type", "city")
+    allowed_dists = sorted(geo_scope_service.expand_account_managed_districts(doctor_profile))
+    if account_admin or scope_type in ("all", "city") or not allowed_dists:
+        dist_options = ["Tất cả"] + sorted(
+            set(catalog["districts"]) | {str(c.get("district")) for c in scoped_comments if c.get("district")}
+        )
+    else:
+        dist_options = ["Tất cả"] + allowed_dists
+
+    cf1, cf2, cf3, cf4 = st.columns([2.0, 1.4, 1.4, 1.4], gap="small")
+    with cf1:
+        kw = st.text_input("🔎 Từ khóa (nội dung, người đăng, địa chỉ)", key="cmt_flt_kw")
+    with cf2:
+        if account_admin:
+            bnd_label = st.selectbox(
+                "Ranh giới TP.HCM",
+                ["Tất cả", "Trong ranh giới TP.HCM", "Ngoài ranh giới TP.HCM"],
+                key="cmt_flt_bnd",
+            )
+            bnd_code = "in_hcmc" if "Trong" in bnd_label else ("out_hcmc" if "Ngoài" in bnd_label else "all")
+        else:
+            st.text_input("Ranh giới khóa theo quyền", value=geo_scope_service.format_scope_summary(doctor_profile), disabled=True)
+            bnd_code = "all"
+    with cf3:
+        sel_dist = st.selectbox("Quận / Huyện", dist_options, key="cmt_flt_dist")
+    with cf4:
+        ward_pool = set()
+        if sel_dist != "Tất cả":
+            ward_pool.update(catalog["wards_by_district"].get(sel_dist, []))
+            ward_pool.update(str(c.get("ward")) for c in scoped_comments if geo_scope_service.normalize_district(c.get("district", "")) == sel_dist and c.get("ward"))
+        else:
+            ward_pool.update(str(c.get("ward")) for c in scoped_comments if c.get("ward"))
+        if scope_type == "ward":
+            allowed_w = geo_scope_service.expand_account_managed_wards(doctor_profile)
+            ward_pool = {w for w in ward_pool if any(wk == geo_scope_service.normalize_ward_key(w) for _d, wk in allowed_w)}
+        sel_ward = st.selectbox("Phường / Xã", ["Tất cả"] + sorted(ward_pool), key="cmt_flt_ward")
+
+    cf5, cf6, cf7, cf8, cf9 = st.columns([1.3, 1.3, 1.2, 1.2, 1.4], gap="small")
+    with cf5:
+        c_type = st.selectbox("Loại", ["Tất cả", "Bài phản ánh gốc", "Bình luận trả lời"], key="cmt_flt_type")
+    with cf6:
+        c_status = st.selectbox(
+            "Trạng thái",
+            ["Tất cả", "Hiển thị / Bình thường", "Chờ xác minh", "Đã xác minh", "Nghi spam", "Đã ẩn"],
+            key="cmt_flt_st",
+        )
+    with cf7:
+        c_src = st.selectbox("Nguồn đăng", ["Tất cả", "Người dân", "Cán bộ / Bác sĩ"], key="cmt_flt_src")
+    with cf8:
+        c_time = st.selectbox("Thời gian", ["Tất cả", "24 giờ qua", "7 ngày qua", "30 ngày qua"], key="cmt_flt_time")
+        days_win = 1 if "24" in c_time else (7 if "7" in c_time else (30 if "30" in c_time else None))
+    with cf9:
+        st.markdown("<div style='height:26px'></div>", unsafe_allow_html=True)
+        only_flagged = st.checkbox("🚩 Chỉ hiện nghi spam", key="cmt_flt_flag")
+
+    filtered = map_pins_service.filter_comments(
+        scoped_comments,
+        account_profile=doctor_profile,
+        boundary_filter=bnd_code,
+        district_filter=sel_dist,
+        ward_filter=sel_ward,
+        status_filter=c_status,
+        source_filter=c_src,
+        comment_type_filter=c_type,
+        keyword=kw,
+        only_flagged=only_flagged,
+        days_window=days_win,
+    )
+
+    # Bulk toolbar
+    selected_keys: List[str] = [k for k in st.session_state.get("cmt_bulk_keys", []) if k in {x["item_key"] for x in filtered}]
+
+    def _apply_bulk(mode: str) -> None:
+        pin_ids = [k.split("::", 1)[1] for k in selected_keys if k.startswith("pin::")]
+        rep_targets = [
+            (k.split("::", 2)[1], k.split("::", 2)[2])
+            for k in selected_keys
+            if k.startswith("reply::") and len(k.split("::")) == 3
+        ]
+        n = 0
+        if mode == "hide":
+            if pin_ids:
+                n += map_pins_service.bulk_update_pins(pin_ids, hidden=True, updated_by=officer_name)
+            if rep_targets:
+                n += map_pins_service.bulk_moderate_replies(rep_targets, hidden=True, actor=officer_name)
+        elif mode == "show":
+            if pin_ids:
+                n += map_pins_service.bulk_update_pins(pin_ids, hidden=False, status="verified", updated_by=officer_name)
+            if rep_targets:
+                n += map_pins_service.bulk_moderate_replies(rep_targets, hidden=False, status="visible", actor=officer_name)
+        elif mode == "spam":
+            if pin_ids:
+                n += map_pins_service.bulk_update_pins(pin_ids, status="spam", hidden=True, updated_by=officer_name)
+            if rep_targets:
+                n += map_pins_service.bulk_moderate_replies(rep_targets, status="spam", hidden=True, actor=officer_name)
+        elif mode == "delete":
+            if pin_ids:
+                n += map_pins_service.bulk_update_pins(pin_ids, delete=True, updated_by=officer_name)
+            if rep_targets:
+                n += map_pins_service.bulk_moderate_replies(rep_targets, delete=True, actor=officer_name)
+            st.session_state["cmt_bulk_keys"] = []
+        st.toast(f"Đã xử lý {n} mục bình luận.")
+        st.rerun()
+
+    bk1, bk2, bk3, bk4, bk5 = st.columns([1.2, 1.2, 1.3, 1.2, 1.6], gap="small")
+    with bk1:
+        if st.button("🙈 Ẩn đã chọn", key="cmt_bk_hide", disabled=not selected_keys, use_container_width=True):
+            _apply_bulk("hide")
+    with bk2:
+        if st.button("👁️ Hiện/Duyệt", key="cmt_bk_show", disabled=not selected_keys, use_container_width=True):
+            _apply_bulk("show")
+    with bk3:
+        if st.button("🚫 Gắn Spam", key="cmt_bk_spam", disabled=not selected_keys, use_container_width=True):
+            _apply_bulk("spam")
+    with bk4:
+        if st.button("🗑️ Xóa chọn", key="cmt_bk_del", disabled=not selected_keys, use_container_width=True):
+            _apply_bulk("delete")
+    with bk5:
+        st.caption(f"Khớp bộ lọc: **{len(filtered)}** bình luận · Đang chọn: **{len(selected_keys)}**")
+
+    if not filtered:
+        st.info("Không có bình luận nào phù hợp bộ lọc trong phạm vi địa bàn của bạn.")
+        return
+
+    page_size = 10
+    total_pages = max(1, (len(filtered) + page_size - 1) // page_size)
+    cur_pg = min(int(st.session_state.get("cmt_mod_page", 1)), total_pages)
+    slice_rows = filtered[(cur_pg - 1) * page_size : cur_pg * page_size]
+
+    new_sel = set(selected_keys)
+    can_reply = has_permission(doctor_profile, "post_official_reply")
+    role_badge = get_role_label(doctor_profile) if doctor_profile else "🛡️ Cán bộ HCDC"
+
+    for c in slice_rows:
+        ckey = c["item_key"]
+        is_pin = c["comment_type"] == "pin"
+        pid = c["pin_id"]
+        rid = c["reply_id"]
+        with st.container(border=True):
+            r1, r2, r3 = st.columns([0.4, 3.8, 1.8], gap="small")
+            with r1:
+                chk = st.checkbox("Chọn", value=ckey in new_sel, key=f"chk_cmt_{ckey}", label_visibility="collapsed")
+                if chk:
+                    new_sel.add(ckey)
+                else:
+                    new_sel.discard(ckey)
+            with r2:
+                kind_lbl = "📌 Phản ánh gốc" if is_pin else f"💬 Trả lời (của #{pid})"
+                bnd_pill = (
+                    "<span style='background:#DCFCE7;color:#166534;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;'>Trong TP.HCM</span>"
+                    if c.get("within_hcmc_boundary")
+                    else "<span style='background:#FEE2E2;color:#991B1B;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;'>Ngoài TP.HCM</span>"
+                )
+                loc_str = " · ".join(x for x in [c.get("ward"), c.get("district")] if x) or c.get("area_name") or "Chưa rõ khu vực"
+                role_str = f" · <strong>{_esc(c['author_role'])}</strong>" if c.get("author_role") else ""
+                flag_html = (
+                    f"<div style='color:#B91C1C;font-size:12px;font-weight:700;margin-top:3px;'>🚩 {_esc(c.get('flag_reason'))}</div>"
+                    if c.get("is_flagged")
+                    else ""
+                )
+                hidden_html = " <span style='color:#991B1B;font-weight:700;'>[ĐÃ ẨN]</span>" if c.get("hidden") else ""
+                st.markdown(
+                    f"<div style='font-size:13px;color:#475569;'>"
+                    f"<strong>{kind_lbl}</strong> · {_esc(c['author'])}{role_str} · 🕒 {_esc(c['created_at'])} · {bnd_pill}{hidden_html}"
+                    f"</div>"
+                    f"<div style='font-size:13px;color:#0F766E;font-weight:600;margin-top:2px;'>📍 {_esc(loc_str)} | {_esc(c['status_label'])} | 👍 {c['upvotes']} 👎 {c['downvotes']}</div>"
+                    f"<div style='margin-top:5px;font-size:15px;color:#0F172A;'>{_esc(c['content'])}</div>"
+                    f"{flag_html}",
+                    unsafe_allow_html=True,
+                )
+            with r3:
+                ac1, ac2 = st.columns(2, gap="small")
+                with ac1:
+                    if st.button("✅ Duyệt", key=f"cmt_ok_{ckey}", use_container_width=True):
+                        if is_pin:
+                            map_pins_service.bulk_update_pins([pid], status="verified", hidden=False, updated_by=officer_name)
+                        else:
+                            map_pins_service.moderate_pin_reply(pid, rid, hidden=False, status="visible", actor=officer_name)
+                        st.rerun()
+                with ac2:
+                    if c.get("hidden"):
+                        if st.button("👁️ Hiện", key=f"cmt_unhide_{ckey}", use_container_width=True):
+                            if is_pin:
+                                map_pins_service.bulk_update_pins([pid], hidden=False, updated_by=officer_name)
+                            else:
+                                map_pins_service.moderate_pin_reply(pid, rid, hidden=False, actor=officer_name)
+                            st.rerun()
+                    else:
+                        if st.button("🙈 Ẩn", key=f"cmt_hide_{ckey}", use_container_width=True):
+                            if is_pin:
+                                map_pins_service.bulk_update_pins([pid], hidden=True, updated_by=officer_name)
+                            else:
+                                map_pins_service.moderate_pin_reply(pid, rid, hidden=True, actor=officer_name)
+                            st.rerun()
+                ac3, ac4 = st.columns(2, gap="small")
+                with ac3:
+                    if st.button("🚫 Spam", key=f"cmt_sp_{ckey}", use_container_width=True):
+                        if is_pin:
+                            map_pins_service.bulk_update_pins([pid], status="spam", hidden=True, updated_by=officer_name)
+                        else:
+                            map_pins_service.moderate_pin_reply(pid, rid, status="spam", hidden=True, actor=officer_name)
+                        st.rerun()
+                with ac4:
+                    if st.button("🗑️ Xóa", key=f"cmt_dl_{ckey}", use_container_width=True):
+                        if is_pin:
+                            map_pins_service.bulk_update_pins([pid], delete=True, updated_by=officer_name)
+                        else:
+                            map_pins_service.moderate_pin_reply(pid, rid, delete=True, actor=officer_name)
+                        st.rerun()
+
+            if is_pin and can_reply:
+                with st.expander(f"💬 Trả lời chính thức phản ánh #{pid}", expanded=False):
+                    with st.form(f"cmt_off_reply_{pid}", clear_on_submit=True):
+                        rep_msg = st.text_input("Nội dung phản hồi chính thức", key=f"cmt_off_txt_{pid}")
+                        if st.form_submit_button("Gửi phản hồi gắn huy hiệu", type="primary"):
+                            if (rep_msg or "").strip():
+                                map_pins_service.add_pin_reply(
+                                    pid,
+                                    author=officer_name,
+                                    content=rep_msg,
+                                    is_hcdc=True,
+                                    author_role=role_badge,
+                                )
+                                map_pins_service.log_audit_event(officer_name, f"Phản hồi chính thức ({role_badge})", f"Phản ánh #{pid}")
+                                st.success("Đã gửi phản hồi chính thức!")
+                                st.rerun()
+
+    st.session_state["cmt_bulk_keys"] = list(new_sel)
+    pg1, pg2, pg3 = st.columns([1.2, 2.0, 1.2], gap="small")
+    with pg1:
+        if st.button("◀ Trang trước", key="cmt_pg_prev", disabled=cur_pg <= 1, use_container_width=True):
+            st.session_state["cmt_mod_page"] = cur_pg - 1
+            st.rerun()
+    with pg2:
+        st.markdown(f"<div style='text-align:center;padding-top:10px;font-weight:700;'>Trang {cur_pg} / {total_pages}</div>", unsafe_allow_html=True)
+    with pg3:
+        if st.button("Trang sau ▶", key="cmt_pg_next", disabled=cur_pg >= total_pages, use_container_width=True):
+            st.session_state["cmt_mod_page"] = cur_pg + 1
+            st.rerun()
+
+
+def _render_hcdc_admin_users_page(
+    doctor_profile: Any,
+    *,
+    ward_df: Optional[pd.DataFrame] = None,
+    gis_api: Optional[Dict[str, Any]] = None,
+) -> None:
+    """Trang Quản trị Tài khoản & Phân quyền RBAC (chỉ Admin)."""
+    st.markdown("## 👥 Quản trị Tài khoản & Phân quyền (Admin HCDC)")
+    _render_scope_banner(doctor_profile)
+
+    auth_svc = st.session_state.get("hcdc_auth_service") or DoctorAuthService()
+    st.session_state["hcdc_auth_service"] = auth_svc
+    db_conn = _get_mongo_db_conn()
+    admin_name = _doc_field(doctor_profile, "full_name", "Admin HCDC")
+
+    districts_gj = _safe_call_gis(gis_api, "load_hcmc_dist_gj")
+    wards_gj = _safe_call_gis(gis_api, "load_hcmc_ward_gj")
+    catalog = geo_scope_service.get_hcmc_admin_catalog(
+        districts_gj=districts_gj, wards_gj=wards_gj, ward_df=ward_df
+    )
+    all_districts = catalog["districts"]
+    wards_by_dist = catalog["wards_by_district"]
+    zone_names = list(catalog["zones"].keys())
+
+    tab_list, tab_create = st.tabs(["📋 Danh sách & Chỉnh sửa Tài khoản", "➕ Cấp Tài khoản Mới"])
+
+    with tab_list:
+        accounts = auth_svc.list_accounts(mongo_db=db_conn, include_inactive=True)
+        fc1, fc2 = st.columns([2, 1.5], gap="small")
+        with fc1:
+            role_opts = ["Tất cả"] + list(ROLE_LABELS.values())
+            f_role = st.selectbox("Lọc theo vai trò", role_opts, key="adm_flt_role")
+        with fc2:
+            f_act = st.selectbox("Trạng thái", ["Tất cả", "Đang hoạt động", "Đã khóa"], key="adm_flt_act")
+
+        filtered_acc = []
+        for a in accounts:
+            if f_role != "Tất cả" and ROLE_LABELS.get(a.role) != f_role:
+                continue
+            if f_act == "Đang hoạt động" and not a.is_active:
+                continue
+            if f_act == "Đã khóa" and a.is_active:
+                continue
+            filtered_acc.append(a)
+
+        rows = [
+            {
+                "Tài khoản": a.username,
+                "Họ tên": a.full_name,
+                "Vai trò": ROLE_LABELS.get(a.role, a.role),
+                "Phạm vi ranh giới": geo_scope_service.format_scope_summary(a),
+                "Số quyền": len(a.permissions),
+                "Trạng thái": "🟢 Hoạt động" if a.is_active else "🔴 Đã khóa",
+            }
+            for a in filtered_acc
+        ]
+        st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+
+        if accounts:
+            st.markdown("### ✏️ Chỉnh sửa / Phân quyền / Khóa / Xóa Tài khoản")
+            sel_uname = st.selectbox(
+                "Chọn tài khoản cần thao tác",
+                [a.username for a in accounts],
+                format_func=lambda u: next((f"{a.username} — {a.full_name} ({ROLE_LABELS.get(a.role, a.role)})" for a in accounts if a.username == u), u),
+                key="adm_edit_sel",
+            )
+            target = next(a for a in accounts if a.username == sel_uname)
+
+            with st.container(border=True):
+                e_role_keys = list(ROLE_LABELS.keys())
+                e_role_idx = e_role_keys.index(target.role) if target.role in e_role_keys else 1
+                new_role_lbl = st.selectbox(
+                    "Vai trò",
+                    list(ROLE_LABELS.values()),
+                    index=e_role_idx,
+                    key=f"adm_e_role_{sel_uname}",
+                )
+                new_role = e_role_keys[list(ROLE_LABELS.values()).index(new_role_lbl)]
+
+                e_name = st.text_input("Họ và tên", value=target.full_name, key=f"adm_e_name_{sel_uname}")
+                ec1, ec2 = st.columns(2, gap="small")
+                with ec1:
+                    e_hosp = st.text_input("Đơn vị / Trạm Y tế", value=target.hospital, key=f"adm_e_hosp_{sel_uname}")
+                    e_spec = st.text_input("Chuyên môn", value=target.specialty, key=f"adm_e_spec_{sel_uname}")
+                with ec2:
+                    e_phone = st.text_input("Số điện thoại", value=target.phone, key=f"adm_e_phone_{sel_uname}")
+                    e_active = st.checkbox("Tài khoản đang hoạt động (bỏ chọn để tạm khóa)", value=target.is_active, key=f"adm_e_act_{sel_uname}")
+
+                # Scope editor based on selected role
+                e_scope_type = target.scope_type
+                e_zone = target.managed_zone
+                e_dists = list(target.managed_districts)
+                e_wards = list(target.managed_wards)
+
+                if new_role == ROLE_ADMIN:
+                    e_scope_type = "all"
+                    e_zone, e_dists, e_wards = "", [], []
+                    st.info("Tài khoản Admin có toàn quyền trên toàn hệ thống.")
+                elif new_role == ROLE_AREA_MANAGER:
+                    mode_opts = ["Toàn ranh giới TP.HCM", "Theo Cụm Khu vực định sẵn", "Chọn Quận/Huyện cụ thể"]
+                    cur_mode_idx = 0 if target.scope_type == "city" else (1 if target.managed_zone in zone_names[1:] else 2)
+                    area_mode = st.radio("Hình thức quản lý khu vực", mode_opts, index=cur_mode_idx, horizontal=True, key=f"adm_e_am_{sel_uname}")
+                    if area_mode == "Toàn ranh giới TP.HCM":
+                        e_scope_type, e_zone, e_dists, e_wards = "city", geo_scope_service.CITY_WIDE_ZONE_LABEL, [], []
+                    elif area_mode == "Theo Cụm Khu vực định sẵn":
+                        z_pool = [z for z in zone_names if z != geo_scope_service.CITY_WIDE_ZONE_LABEL]
+                        z_idx = z_pool.index(target.managed_zone) if target.managed_zone in z_pool else 0
+                        e_zone = st.selectbox("Chọn Cụm Khu vực TP.HCM", z_pool, index=z_idx, key=f"adm_e_zn_{sel_uname}")
+                        e_dists = list(catalog["zones"].get(e_zone, []))
+                        e_scope_type, e_wards = "area", []
+                    else:
+                        e_scope_type, e_zone, e_wards = "area", "", []
+                        e_dists = st.multiselect("Chọn các Quận/Huyện phụ trách", all_districts, default=[d for d in target.managed_districts if d in all_districts], key=f"adm_e_ds_{sel_uname}")
+                elif new_role == ROLE_WARD_MANAGER:
+                    e_scope_type, e_zone = "ward", ""
+                    cur_wdists = sorted({w.get("district", "") for w in target.managed_wards if w.get("district")} | set(target.managed_districts))
+                    sel_wdists = st.multiselect("Chọn Quận/Huyện chứa Phường phụ trách", all_districts, default=[d for d in cur_wdists if d in all_districts], key=f"adm_e_wds_{sel_uname}")
+                    ward_choices = []
+                    for d in sel_wdists:
+                        for w in wards_by_dist.get(d, []):
+                            ward_choices.append(f"{w} | {d}")
+                    cur_wlabels = [f"{w.get('ward')} | {w.get('district')}" for w in target.managed_wards if f"{w.get('ward')} | {w.get('district')}" in ward_choices]
+                    sel_wlabels = st.multiselect("Chọn các Phường/Xã phụ trách", sorted(set(ward_choices)), default=cur_wlabels, key=f"adm_e_wl_{sel_uname}")
+                    e_wards = [{"ward": lbl.split(" | ", 1)[0], "district": lbl.split(" | ", 1)[1]} for lbl in sel_wlabels if " | " in lbl]
+                    e_dists = sel_wdists
+                else:
+                    e_scope_type = "city"
+                    opt_dists = st.multiselect("Giới hạn Quận/Huyện (để trống = Toàn TP.HCM)", all_districts, default=[d for d in target.managed_districts if d in all_districts], key=f"adm_e_dd_{sel_uname}")
+                    if opt_dists:
+                        e_scope_type, e_dists, e_zone = "area", opt_dists, ""
+                    else:
+                        e_scope_type, e_dists, e_zone = "city", [], geo_scope_service.CITY_WIDE_ZONE_LABEL
+
+                # Permissions multiselect
+                perm_keys = list(ALL_PERMISSIONS.keys())
+                cur_perms = list(ALL_PERMISSIONS.keys()) if new_role == ROLE_ADMIN else [p for p in target.permissions if p in perm_keys]
+                new_perms = st.multiselect(
+                    "Quyền chi tiết",
+                    perm_keys,
+                    default=cur_perms,
+                    format_func=lambda k: ALL_PERMISSIONS[k],
+                    disabled=(new_role == ROLE_ADMIN),
+                    key=f"adm_e_pr_{sel_uname}",
+                )
+
+                sb1, sb2 = st.columns([2, 1], gap="small")
+                with sb1:
+                    if st.button("💾 Lưu thay đổi phân quyền", key=f"adm_save_{sel_uname}", type="primary", use_container_width=True):
+                        try:
+                            auth_svc.update_account(
+                                doctor_profile,
+                                sel_uname,
+                                {
+                                    "full_name": e_name,
+                                    "hospital": e_hosp,
+                                    "specialty": e_spec,
+                                    "phone": e_phone,
+                                    "role": new_role,
+                                    "is_active": e_active,
+                                    "scope_type": e_scope_type,
+                                    "managed_zone": e_zone,
+                                    "managed_districts": e_dists,
+                                    "managed_wards": e_wards,
+                                    "permissions": new_perms,
+                                },
+                                mongo_db=db_conn,
+                            )
+                            map_pins_service.log_audit_event(admin_name, f"Cập nhật phân quyền tài khoản ({ROLE_LABELS.get(new_role)})", sel_uname)
+                            st.success(f"Đã cập nhật tài khoản `{sel_uname}`!")
+                            st.rerun()
+                        except Exception as exc:
+                            st.error(str(exc))
+
+                with st.expander("🔑 Đặt lại mật khẩu / 🗑️ Xóa tài khoản", expanded=False):
+                    rp1, rp2 = st.columns([3, 1.5], gap="small")
+                    with rp1:
+                        rst_pw = st.text_input("Mật khẩu mới (tối thiểu 6 ký tự)", type="password", key=f"adm_rst_{sel_uname}")
+                    with rp2:
+                        st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
+                        if st.button("Đặt lại mật khẩu", key=f"adm_rst_btn_{sel_uname}", use_container_width=True):
+                            try:
+                                auth_svc.reset_password(doctor_profile, sel_uname, rst_pw, mongo_db=db_conn)
+                                map_pins_service.log_audit_event(admin_name, "Đặt lại mật khẩu tài khoản", sel_uname)
+                                st.success(f"Đã đặt lại mật khẩu cho `{sel_uname}`!")
+                            except Exception as exc:
+                                st.error(str(exc))
+                    st.divider()
+                    cfm_del = st.checkbox(f"Tôi xác nhận xóa vĩnh viễn tài khoản `{sel_uname}`", key=f"adm_del_cfm_{sel_uname}")
+                    if st.button("🗑️ Xóa tài khoản", key=f"adm_del_btn_{sel_uname}", disabled=not cfm_del):
+                        try:
+                            auth_svc.delete_account(doctor_profile, sel_uname, mongo_db=db_conn)
+                            map_pins_service.log_audit_event(admin_name, "Xóa tài khoản", sel_uname)
+                            st.success(f"Đã xóa tài khoản `{sel_uname}`.")
+                            st.rerun()
+                        except Exception as exc:
+                            st.error(str(exc))
+
+    with tab_create:
+        st.markdown("### ➕ Cấp Tài khoản & Phân quyền Mới")
+        # Role selector outside form so scope pickers update immediately
+        c_role_keys = [ROLE_DOCTOR, ROLE_AREA_MANAGER, ROLE_WARD_MANAGER, ROLE_ADMIN]
+        c_role_lbl = st.selectbox(
+            "1. Chọn vai trò cần cấp",
+            [ROLE_LABELS[k] for k in c_role_keys],
+            key="adm_new_role",
+        )
+        c_role = c_role_keys[[ROLE_LABELS[k] for k in c_role_keys].index(c_role_lbl)]
+
+        n_scope_type = "city"
+        n_zone = ""
+        n_dists: List[str] = []
+        n_wards: List[Dict[str, str]] = []
+
+        if c_role == ROLE_ADMIN:
+            n_scope_type = "all"
+            st.info("Tài khoản Admin sẽ nhận toàn bộ quyền quản trị hệ thống.")
+        elif c_role == ROLE_AREA_MANAGER:
+            area_mode = st.radio(
+                "2. Phạm vi ranh giới TP.HCM",
+                ["Toàn ranh giới TP.HCM", "Theo Cụm Khu vực định sẵn", "Chọn Quận/Huyện cụ thể"],
+                horizontal=True,
+                key="adm_new_area_mode",
+            )
+            if area_mode == "Toàn ranh giới TP.HCM":
+                n_scope_type = "city"
+                n_zone = geo_scope_service.CITY_WIDE_ZONE_LABEL
+            elif area_mode == "Theo Cụm Khu vực định sẵn":
+                z_pool = [z for z in zone_names if z != geo_scope_service.CITY_WIDE_ZONE_LABEL]
+                n_zone = st.selectbox("Chọn Cụm Khu vực", z_pool, key="adm_new_zone")
+                n_dists = list(catalog["zones"].get(n_zone, []))
+                n_scope_type = "area"
+                st.caption(f"Bao gồm các Quận/Huyện: {', '.join(n_dists)}")
+            else:
+                n_scope_type = "area"
+                n_dists = st.multiselect("Chọn các Quận/Huyện phụ trách", all_districts, key="adm_new_dists")
+        elif c_role == ROLE_WARD_MANAGER:
+            n_scope_type = "ward"
+            w_dists = st.multiselect("2. Chọn Quận/Huyện chứa Phường/Xã", all_districts, default=["Bình Thạnh"] if "Bình Thạnh" in all_districts else [], key="adm_new_wdists")
+            w_choices = []
+            for d in w_dists:
+                for w in wards_by_dist.get(d, []):
+                    w_choices.append(f"{w} | {d}")
+            sel_ws = st.multiselect("3. Chọn các Phường/Xã phụ trách", sorted(set(w_choices)), key="adm_new_wlabels")
+            n_wards = [{"ward": lbl.split(" | ", 1)[0], "district": lbl.split(" | ", 1)[1]} for lbl in sel_ws if " | " in lbl]
+            n_dists = w_dists
+        else:
+            opt_d = st.multiselect("2. Phạm vi Quận/Huyện (để trống = Toàn ranh giới TP.HCM)", all_districts, key="adm_new_doc_dists")
+            if opt_d:
+                n_scope_type, n_dists = "area", opt_d
+            else:
+                n_scope_type, n_zone = "city", geo_scope_service.CITY_WIDE_ZONE_LABEL
+
+        with st.form("adm_create_account_form", clear_on_submit=True):
+            nc1, nc2 = st.columns(2, gap="medium")
+            with nc1:
+                n_user = st.text_input("Tên đăng nhập *", placeholder="vd: bs_minhe hoặc ql_phuong_p14")
+                n_pass = st.text_input("Mật khẩu khởi tạo * (tối thiểu 6 ký tự)", type="password")
+                n_name = st.text_input("Họ và tên *", placeholder="vd: BS. Nguyễn Minh E")
+                n_title = st.text_input("Chức danh / Học hàm", value=ROLE_LABELS[c_role])
+            with nc2:
+                n_hosp = st.text_input("Đơn vị / Bệnh viện / Trạm Y tế", value="Trung tâm Kiểm soát Bệnh tật TP.HCM")
+                n_spec = st.text_input("Chuyên môn / Bộ phận", value="Y tế Dự phòng - Dịch tễ học")
+                n_phone = st.text_input("Số điện thoại")
+                n_email = st.text_input("Email công vụ")
+
+            n_perms = st.multiselect(
+                "Quyền chi tiết",
+                list(ALL_PERMISSIONS.keys()),
+                default=list(DEFAULT_ROLE_PERMISSIONS[c_role]),
+                format_func=lambda k: ALL_PERMISSIONS[k],
+                disabled=(c_role == ROLE_ADMIN),
+            )
+            submitted = st.form_submit_button("✅ Cấp tài khoản mới", type="primary", use_container_width=True)
+            if submitted:
+                try:
+                    created = auth_svc.create_account(
+                        doctor_profile,
+                        {
+                            "username": n_user,
+                            "password": n_pass,
+                            "full_name": n_name,
+                            "title": n_title,
+                            "specialty": n_spec,
+                            "hospital": n_hosp,
+                            "phone": n_phone,
+                            "email": n_email,
+                            "role": c_role,
+                            "scope_type": n_scope_type,
+                            "managed_zone": n_zone,
+                            "managed_districts": n_dists,
+                            "managed_wards": n_wards,
+                            "permissions": list(ALL_PERMISSIONS.keys()) if c_role == ROLE_ADMIN else n_perms,
+                        },
+                        mongo_db=db_conn,
+                    )
+                    map_pins_service.log_audit_event(
+                        admin_name,
+                        f"Cấp tài khoản mới ({ROLE_LABELS[c_role]} · {geo_scope_service.format_scope_summary(created)})",
+                        created.username,
+                    )
+                    st.success(f"Đã cấp tài khoản `{created.username}` ({ROLE_LABELS[created.role]}) thành công!")
+                    st.rerun()
+                except Exception as exc:
+                    st.error(str(exc))
+
+
+def _render_hcdc_updates_page(
+    doctor_profile: Any,
+    officer_name: str,
+    *,
+    update_state: Optional[Dict[str, Any]] = None,
+    on_official_cases_updated: Any = None,
+) -> None:
+    """Trang theo dõi, cấu hình tự động cập nhật & duyệt số liệu diễn biến HCDC TP.HCM."""
+    st.markdown("## 📡 Tự động Cập nhật Diễn biến Dịch Sốt xuất huyết (HCDC TP.HCM)")
+    state = update_state if isinstance(update_state, dict) else hcdc_epidemic_updater.load_hcdc_update_state()
+    cfg = state.get("config") or dict(hcdc_epidemic_updater.DEFAULT_CONFIG)
+    sch_status = hcdc_epidemic_updater.get_scheduler_status()
+    brief = state.get("latest_brief") or {}
+    bulletins = list(state.get("bulletins") or [])
+    drafts = list(state.get("pending_drafts") or [])
+    pending_drafts = [d for d in drafts if d.get("status") == "pending"]
+
+    can_manage_upd = has_permission(doctor_profile, "manage_hcdc_updates")
+    can_approve = has_permission(doctor_profile, "approve_official_cases")
+
+    st.markdown(
+        f"""
+        <div class="hcdc-stat-row">
+          <div class="hcdc-stat-card"><div style="font-weight:700;color:#0F5E59;">🔄 Tự động quét</div><div class="hcdc-stat-num" style="font-size:1.35rem;">{'Đang bật' if cfg.get('auto_enabled') else 'Tạm dừng'} ({cfg.get('interval_hours', 6)}h)</div></div>
+          <div class="hcdc-stat-card"><div style="font-weight:700;color:#1E40AF;">🕒 Lần quét gần nhất</div><div class="hcdc-stat-num" style="font-size:1.15rem;">{_esc(state.get('last_run_at') or 'Chưa quét')}</div></div>
+          <div class="hcdc-stat-card"><div style="font-weight:700;color:#475569;">📰 Bản tin đã lưu</div><div class="hcdc-stat-num">{len(bulletins)}</div></div>
+          <div class="hcdc-stat-card" style="background:#FFFBEB;"><div style="font-weight:700;color:#92400E;">⏳ Nháp chờ duyệt</div><div class="hcdc-stat-num">{len(pending_drafts)}</div></div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    if can_manage_upd:
+        c_btn, c_info = st.columns([1.6, 3.4], gap="small")
+        with c_btn:
+            if st.button("🔄 Quét & Cập nhật ngay", key="btn_hcdc_scan_now", type="primary", use_container_width=True):
+                with st.spinner("Đang quét thông báo mới nhất từ HCDC TP.HCM, Sở Y tế & RSS..."):
+                    hcdc_epidemic_updater.run_hcdc_update_now(actor=officer_name)
+                if callable(on_official_cases_updated):
+                    try:
+                        on_official_cases_updated()
+                    except Exception:
+                        pass
+                st.success("Đã hoàn tất quét cập nhật diễn biến HCDC TP.HCM!")
+                st.rerun()
+        with c_info:
+            sch_txt = "APScheduler đang chạy nền" if sch_status.get("scheduler_running") else "Chế độ quét theo yêu cầu / khởi động"
+            st.caption(f"Trạng thái bộ lập lịch: **{sch_txt}** · Kế tiếp: **{state.get('next_run_at') or '—'}** · Trạng thái lượt cuối: `{state.get('last_status', 'idle')}`")
+
+    # Latest brief summary
+    with st.container(border=True):
+        st.markdown(f"### 📢 Bản tin diễn biến nổi bật: {brief.get('alert_level', '🟡 Đang theo dõi')}")
+        st.markdown(f"**{brief.get('title') or 'Chưa có tiêu đề'}** — _{brief.get('source', 'HCDC')}_")
+        pts = list(brief.get("summary_points") or [])
+        if pts:
+            st.markdown("\n".join(f"- {p}" for p in pts))
+        if brief.get("hotspot_areas"):
+            st.caption(f"📍 Khu vực được nhắc tới: {', '.join(brief['hotspot_areas'])}")
+
+    # Admin 1-Click Approval Queue
+    if can_approve:
+        st.markdown("### ✅ Hàng đợi Phê duyệt Số liệu Tuần mới (Admin 1 chạm)")
+        if not pending_drafts:
+            st.info("Hiện chưa có bản nháp số liệu tuần mới nào đang chờ duyệt.")
+        else:
+            for d in pending_drafts:
+                did = str(d.get("id"))
+                with st.container(border=True):
+                    st.markdown(f"**{d.get('title') or 'Thông báo HCDC'}** — _{d.get('source')}_ ({d.get('published_at')})")
+                    if d.get("url"):
+                        st.markdown(f"🔗 [{d['url']}]({d['url']})")
+                    dc1, dc2, dc3, dc4, dc5 = st.columns(5, gap="small")
+                    with dc1:
+                        dy = st.number_input("Năm", min_value=2024, max_value=2035, value=int(d.get("year") or 2026), key=f"drf_y_{did}")
+                    with dc2:
+                        dm = st.number_input("Tháng", min_value=1, max_value=12, value=int(d.get("month") or 1), key=f"drf_m_{did}")
+                    with dc3:
+                        dw = st.number_input("Tuần", min_value=1, max_value=53, value=int(d.get("epi_week") or 1), key=f"drf_w_{did}")
+                    with dc4:
+                        dwc = st.number_input("Ca tuần", min_value=0, max_value=50000, value=int(d.get("weekly_cases") or 0), key=f"drf_c_{did}")
+                    with dc5:
+                        dcum = st.number_input("Tích lũy năm", min_value=0, max_value=500000, value=int(d.get("ytd_cumulative") or 0), key=f"drf_cum_{did}")
+                    db1, db2 = st.columns([2.2, 1.0], gap="small")
+                    with db1:
+                        if st.button("✅ Duyệt & Ghi vào Số liệu Chính thức TP.HCM", key=f"drf_ok_{did}", type="primary", use_container_width=True):
+                            hcdc_epidemic_updater.approve_official_draft(
+                                did,
+                                actor=officer_name,
+                                override_year=int(dy),
+                                override_month=int(dm),
+                                override_week=int(dw),
+                                override_cases=float(dwc) if dwc > 0 else None,
+                                override_cum=float(dcum) if dcum > 0 else None,
+                            )
+                            if callable(on_official_cases_updated):
+                                try:
+                                    on_official_cases_updated()
+                                except Exception:
+                                    pass
+                            st.success(f"Đã duyệt & cập nhật Tuần {int(dw)}/{int(dy)} vào số liệu chính thức TP.HCM!")
+                            st.rerun()
+                    with db2:
+                        if st.button("❌ Bỏ qua", key=f"drf_no_{did}", use_container_width=True):
+                            hcdc_epidemic_updater.dismiss_official_draft(did, actor=officer_name)
+                            st.rerun()
+
+    # Scheduler configuration (Admin / authorized)
+    if can_manage_upd:
+        with st.expander("⚙️ Cấu hình lịch tự động cập nhật & nguồn thông báo HCDC", expanded=False):
+            with st.form("hcdc_upd_cfg_form"):
+                auto_en = st.checkbox("Bật tự động cập nhật nền theo chu kỳ", value=bool(cfg.get("auto_enabled", True)))
+                interval_opts = [1, 3, 6, 12, 24]
+                cur_ih = int(cfg.get("interval_hours") or 6)
+                ih_idx = interval_opts.index(cur_ih) if cur_ih in interval_opts else 2
+                sel_ih = st.selectbox("Chu kỳ quét (giờ/lần)", interval_opts, index=ih_idx)
+                use_gem = st.checkbox("Tóm tắt diễn biến bằng Gemini AI (nếu đã cấu hình GEMINI_API_KEY)", value=bool(cfg.get("use_gemini_summary", True)))
+                cur_srcs = list(cfg.get("sources") or list(hcdc_epidemic_updater.SOURCE_LABELS.keys()))
+                sel_srcs = st.multiselect(
+                    "Nguồn thông báo chính thống",
+                    list(hcdc_epidemic_updater.SOURCE_LABELS.keys()),
+                    default=[s for s in cur_srcs if s in hcdc_epidemic_updater.SOURCE_LABELS],
+                    format_func=lambda k: hcdc_epidemic_updater.SOURCE_LABELS[k],
+                )
+                if st.form_submit_button("Lưu cấu hình tự động cập nhật", type="primary"):
+                    try:
+                        hcdc_epidemic_updater.update_scheduler_config(
+                            actor=officer_name,
+                            auto_enabled=auto_en,
+                            interval_hours=int(sel_ih),
+                            sources=sel_srcs,
+                            use_gemini_summary=use_gem,
+                        )
+                        if callable(on_official_cases_updated):
+                            try:
+                                on_official_cases_updated()
+                            except Exception:
+                                pass
+                        st.success("Đã lưu cấu hình & đồng bộ APScheduler!")
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(str(exc))
+
+    st.markdown("### 📰 Danh sách thông báo HCDC & Sở Y tế TP.HCM đã thu thập")
+    if not bulletins:
+        st.info("Chưa có thông báo trực tuyến nào. Bấm 'Quét & Cập nhật ngay' để tải tin mới nhất.")
+    else:
+        for b in bulletins[:20]:
+            bm = b.get("metrics") or {}
+            wk_tag = f" · Tuần {bm['epi_week']}/{bm['year']}" if bm.get("epi_week") else ""
+            ca_tag = f" · {bm['weekly_cases']} ca" if bm.get("weekly_cases") is not None else ""
+            st.markdown(
+                f"- **[{_esc(b.get('title'))}]({b.get('url')})** — _{_esc(b.get('source'))}_ ({_esc(b.get('published_at'))}){wk_tag}{ca_tag}"
+                if str(b.get("url") or "").startswith(("http://", "https://"))
+                else f"- **{_esc(b.get('title'))}** — _{_esc(b.get('source'))}_ ({_esc(b.get('published_at'))}){wk_tag}{ca_tag}"
+            )
+
+
 def _safe_call_gis(gis_api: Optional[Dict[str, Any]], key: str, *args, default: Any = None) -> Any:
     if not isinstance(gis_api, dict):
         return default
@@ -485,6 +1401,7 @@ def _render_hcdc_data_export_page(
     pred_df: Optional[pd.DataFrame] = None,
     gis_api: Optional[Dict[str, Any]] = None,
     cluster_actions: Optional[Dict[str, Any]] = None,
+    doctor_profile: Any = None,
 ) -> None:
     st.markdown("## 📂 Quản lý Bản đồ ArcGIS, Nhập Dữ liệu & Báo cáo HCDC")
 
@@ -796,16 +1713,19 @@ def _render_hcdc_data_export_page(
 
     with a3:
         with st.container(border=True):
-            st.markdown("#### 👥 Danh sách tài khoản cán bộ HCDC")
-            rows = [
-                {
-                    "Tài khoản": p.get("username", ""),
-                    "Họ tên": p.get("full_name", ""),
-                    "Chuyên khoa": p.get("specialty", "HCDC"),
-                }
-                for p in PREDEFINED_DOCTORS
-            ]
+            st.markdown("#### 👥 Thống kê tài khoản & phân quyền")
+            auth_svc = st.session_state.get("hcdc_auth_service") or DoctorAuthService()
+            all_accs = auth_svc.list_accounts(mongo_db=_get_mongo_db_conn(), include_inactive=True)
+            role_counts: Dict[str, int] = {}
+            for acc in all_accs:
+                lbl = ROLE_LABELS.get(acc.role, acc.role)
+                role_counts[lbl] = role_counts.get(lbl, 0) + 1
+            rows = [{"Vai trò": k, "Số lượng": v} for k, v in role_counts.items()]
             st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+            if has_permission(doctor_profile, "manage_accounts"):
+                if st.button("Quản lý & Cấp tài khoản →", key="data_go_admin_users", use_container_width=True):
+                    st.session_state["hcdc_active_page"] = "admin_users"
+                    st.rerun()
 
     with a4:
         with st.container(border=True):
@@ -823,9 +1743,40 @@ def _render_hcdc_data_export_page(
 
 
 def _render_hcdc_account_page(doctor_profile: Any) -> None:
-    st.markdown("## ⚙️ Thông tin Tài khoản Cán bộ HCDC")
+    st.markdown("## ⚙️ Thông tin Tài khoản & Phân quyền")
+    role_lbl = get_role_label(doctor_profile)
+    scope_txt = geo_scope_service.format_scope_summary(doctor_profile)
+    perms = _doc_list(doctor_profile, "permissions")
+    uname = _doc_field(doctor_profile, "username", "hcdc_staff")
+
     with st.container(border=True):
         st.markdown(f"- **Họ tên:** {_doc_field(doctor_profile, 'full_name', 'Cán bộ HCDC')}")
-        st.markdown(f"- **Tên đăng nhập:** `{_doc_field(doctor_profile, 'username', 'hcdc_staff')}`")
+        st.markdown(f"- **Tên đăng nhập:** `{uname}`")
+        st.markdown(f"- **Vai trò:** {role_lbl}")
+        st.markdown(f"- **Phạm vi ranh giới quản lý:** {scope_txt}")
         st.markdown(f"- **Đơn vị:** {_doc_field(doctor_profile, 'hospital', 'Trung tâm Kiểm soát Bệnh tật TP.HCM')}")
         st.markdown(f"- **Chuyên môn:** {_doc_field(doctor_profile, 'specialty', 'Y tế Dự phòng - Dịch tễ học')}")
+        if perms:
+            st.markdown("**Quyền được cấp:**")
+            for p_code in perms:
+                st.markdown(f"  - ✅ {ALL_PERMISSIONS.get(p_code, p_code)}")
+
+    with st.container(border=True):
+        st.markdown("### 🔑 Đổi mật khẩu cá nhân")
+        if uname == "admin_hcdc":
+            st.caption("Khuyến nghị: Đổi mật khẩu mặc định của tài khoản Admin ngay lần đầu sử dụng.")
+        with st.form("hcdc_self_change_pw_form", clear_on_submit=True):
+            old_pw = st.text_input("Mật khẩu hiện tại", type="password")
+            new_pw = st.text_input("Mật khẩu mới (tối thiểu 6 ký tự)", type="password")
+            cfm_pw = st.text_input("Xác nhận mật khẩu mới", type="password")
+            if st.form_submit_button("Cập nhật mật khẩu", type="primary"):
+                if new_pw != cfm_pw:
+                    st.error("Mật khẩu xác nhận không khớp.")
+                else:
+                    try:
+                        auth_svc = st.session_state.get("hcdc_auth_service") or DoctorAuthService()
+                        auth_svc.change_own_password(uname, old_pw, new_pw, mongo_db=_get_mongo_db_conn())
+                        map_pins_service.log_audit_event(uname, "Tự đổi mật khẩu cá nhân", uname)
+                        st.success("Đã đổi mật khẩu thành công!")
+                    except Exception as exc:
+                        st.error(str(exc))

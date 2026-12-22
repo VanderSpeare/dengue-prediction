@@ -329,6 +329,7 @@ def render_map_section(
     gis_api: Dict[str, Any],
     is_officer: bool = False,
     officer_name: str = "",
+    officer_profile: Any = None,
 ) -> None:
     """Render redesigned Section 2 with swapped Top-5 bar, scrollable map toolbar, preserved maps & X feed."""
     if hist_df is None or hist_df.empty:
@@ -1202,4 +1203,5 @@ def render_map_section(
             pins=pins,
             is_officer=is_officer,
             officer_name=officer_name,
+            officer_profile=officer_profile,
         )

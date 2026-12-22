@@ -39,6 +39,16 @@ try:
 except ImportError:
     from src import map_pins_service
 
+try:
+    import geo_scope_service
+except ImportError:
+    from src import geo_scope_service
+
+try:
+    import hcdc_epidemic_updater
+except ImportError:
+    from src import hcdc_epidemic_updater
+
 _location_btn_component = components.declare_component(
     "user_location_button",
     path=str(_HERE / "location_component"),
@@ -443,6 +453,25 @@ def load_cleaned_station_weather_csv():
 @st.cache_data(show_spinner=False)
 def load_hcmc_official_cases_dataset():
     return hcmc_official_cases_service.load_hcmc_official_excel()
+
+
+@st.cache_resource(show_spinner=False)
+def _init_hcdc_auto_updater():
+    try:
+        return hcdc_epidemic_updater.ensure_hcdc_scheduler_started()
+    except Exception:
+        return {"scheduler_running": False}
+
+
+@st.cache_data(ttl=120, show_spinner=False)
+def load_hcdc_epidemic_updates():
+    try:
+        return hcdc_epidemic_updater.load_hcdc_update_state()
+    except Exception:
+        return None
+
+
+_init_hcdc_auto_updater()
 
 
 @st.cache_data(ttl=60, show_spinner=False)
@@ -1896,6 +1925,10 @@ def _handle_map_component_event(map_event):
                 author=str(map_event.get("author") or "Người dân"),
                 area_name=str(map_event.get("area_name") or ""),
                 category=str(map_event.get("category") or "💬 Ý kiến khác"),
+                geo_resolver_kwargs={
+                    "districts_gj": load_hcmc_districts_geojson(),
+                    "wards_gj": load_hcmc_wards_geojson(),
+                },
             )
             load_cached_pins.clear()
             st.session_state.pop("draft_map_pin", None)
@@ -2078,6 +2111,10 @@ if _active_view == "hcdc_login":
     ui_hcdc_portal.render_hcdc_login_page(_kaf_sec["hcdc_main"])
     st.stop()
 elif _active_view == "hcdc_portal":
+    def _clear_hcdc_caches():
+        load_hcmc_official_cases_dataset.clear()
+        load_hcdc_epidemic_updates.clear()
+
     ui_hcdc_portal.render_hcdc_portal(
         _kaf_sec["hcdc_main"],
         doctor_profile=_existing_doc,
@@ -2089,6 +2126,8 @@ elif _active_view == "hcdc_portal":
         ward_df=ward_df,
         pred_df=predictions_df,
         gis_api=_gis_api,
+        hcdc_update_state=load_hcdc_epidemic_updates(),
+        on_official_cases_updated=_clear_hcdc_caches,
     )
     st.stop()
 else:
@@ -2101,6 +2140,11 @@ else:
         experiment_summary=experiment_v2_summary,
     )
 
+    ui_redesign_components.render_hcdc_live_bulletin_strip(
+        _kaf_sec["actions"],
+        load_hcdc_epidemic_updates(),
+    )
+
     ui_map_section.render_map_section(
         _kaf_sec["surveillance"],
         hist_df=df,
@@ -2111,6 +2155,7 @@ else:
         gis_api=_gis_api,
         is_officer=is_hcdc_officer,
         officer_name=active_hcdc_officer.get("full_name", "") if isinstance(active_hcdc_officer, dict) else "",
+        officer_profile=_existing_doc,
     )
 
     ui_forecast_section.render_forecast_and_comparison_section(

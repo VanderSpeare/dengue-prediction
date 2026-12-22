@@ -7,6 +7,7 @@ tuần/tháng (2023–2026) và tính toán % tăng/giảm so với tháng trư�
 """
 from __future__ import annotations
 
+import json
 import math
 import xml.etree.ElementTree as ET
 import zipfile
@@ -227,6 +228,226 @@ def _deserialize_official_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _apply_local_overlay(ds: Dict[str, Any], overlay_path: Optional[Path] = None) -> Dict[str, Any]:
+    """Áp dụng các bản nháp tuần mới đã được Admin duyệt từ file JSON cục bộ (khi ngoại tuyến)."""
+    ov_p = Path(
+        overlay_path
+        if overlay_path is not None
+        else getattr(
+            paths,
+            "HCMC_OFFICIAL_OVERLAY_FILE",
+            paths.PROCESSED_DIR / "hcmc_official_cases_overlay.json",
+        )
+    )
+    if not ov_p.exists():
+        return ds
+    try:
+        ov_data = json.loads(ov_p.read_text(encoding="utf-8"))
+        if isinstance(ov_data, dict) and ov_data.get("months"):
+            ov_ds = _deserialize_official_payload(ov_data)
+            months = dict(ds.get("months") or {})
+            years = set(ds.get("years") or [])
+            max_mc = int(ds.get("max_monthly_cases") or 0)
+            for key, ov_rec in (ov_ds.get("months") or {}).items():
+                years.add(int(key[0]))
+                months[key] = ov_rec
+                sr = ov_rec.get("summary_row") or {}
+                cand = sr.get("m_total") if sr.get("m_total") is not None else sr.get("j_sum")
+                if cand is not None and float(cand) > max_mc:
+                    max_mc = int(round(float(cand)))
+            return {
+                "months": months,
+                "years": sorted(years, reverse=True),
+                "max_monthly_cases": max_mc,
+                "source_path": str(ds.get("source_path") or "") + " + overlay",
+            }
+    except Exception:
+        pass
+    return ds
+
+
+def _serialize_official_payload(ds: Dict[str, Any]) -> Dict[str, Any]:
+    raw_months = ds.get("months") or {}
+    ser_months: Dict[str, Dict[str, Any]] = {}
+    for k, rec in raw_months.items():
+        if isinstance(k, tuple) and len(k) == 2:
+            key_str = f"{int(k[0]):04d}-{int(k[1]):02d}"
+        else:
+            key_str = str(k)
+        ser_months[key_str] = dict(rec)
+    return {
+        "months": ser_months,
+        "years": sorted({int(y) for y in (ds.get("years") or [])}, reverse=True),
+        "max_monthly_cases": int(ds.get("max_monthly_cases") or 0),
+        "source_path": str(ds.get("source_path") or "hcmc_official_2023_2026"),
+        "updated_at": datetime.now().isoformat(),
+    }
+
+
+def upsert_hcmc_official_week_record(
+    year: int,
+    month: int,
+    week: int,
+    week_cases: Optional[float],
+    *,
+    cum_cases: Optional[float] = None,
+    from_date: str = "",
+    to_date: str = "",
+    boundary_scope: str = "Địa giới mới (sau sáp nhập)",
+    source: str = "Thông báo HCDC TP.HCM (Admin duyệt)",
+    notes: str = "",
+    overlay_path: Optional[Path] = None,
+    base_dataset: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """
+    Thêm hoặc cập nhật an toàn số liệu một tuần mới đã được Admin duyệt vào
+    bộ số liệu chính thức `hcmc_official_cases` (không ghi đè mất các tuần lịch sử).
+    """
+    yr = int(year)
+    mo = int(month)
+    wk = int(week)
+    if mo < 1 or mo > 12:
+        raise ValueError(f"Tháng không hợp lệ: {mo}")
+    if wk < 1 or wk > 53:
+        raise ValueError(f"Tuần dịch tễ không hợp lệ: {wk}")
+
+    ds = dict(base_dataset) if base_dataset is not None else load_hcmc_official_excel()
+    months: Dict[Tuple[int, int], Dict[str, Any]] = {
+        k: dict(v) for k, v in (ds.get("months") or {}).items()
+    }
+    years_set = {int(y) for y in (ds.get("years") or [])}
+    years_set.add(yr)
+
+    key = (yr, mo)
+    rec = dict(
+        months.get(key)
+        or {
+            "year": yr,
+            "month": mo,
+            "weeks": [],
+            "total_weeks": 0,
+            "summary_row": {},
+        }
+    )
+    weeks = [dict(w) for w in (rec.get("weeks") or [])]
+
+    w_val = _to_opt_float(week_cases)
+    c_val = _to_opt_float(cum_cases)
+    new_entry = {
+        "week": wk,
+        "from_date": str(from_date or "").strip(),
+        "to_date": str(to_date or "").strip(),
+        "week_cases_reported": w_val,
+        "cum_reported": c_val,
+        "week_cases_inferred": None,
+        "cum_inferred": None,
+        "week_cases_agg": w_val,
+        "cum_agg": c_val,
+        "data_type": "Báo cáo HCDC (Admin duyệt)",
+        "boundary_scope": boundary_scope,
+        "source": source,
+        "notes": notes or f"Cập nhật tự động & duyệt lúc {datetime.now().strftime('%d/%m/%Y %H:%M')}",
+    }
+
+    replaced = False
+    for idx, existing in enumerate(weeks):
+        if _to_opt_int(existing.get("week")) == wk:
+            merged_w = dict(existing)
+            if w_val is not None:
+                merged_w["week_cases_reported"] = w_val
+                merged_w["week_cases_agg"] = w_val
+            if c_val is not None:
+                merged_w["cum_reported"] = c_val
+                merged_w["cum_agg"] = c_val
+            if from_date:
+                merged_w["from_date"] = from_date
+            if to_date:
+                merged_w["to_date"] = to_date
+            merged_w["boundary_scope"] = boundary_scope or merged_w.get("boundary_scope", "")
+            merged_w["source"] = source
+            merged_w["notes"] = new_entry["notes"]
+            merged_w["data_type"] = "Báo cáo HCDC (Admin duyệt)"
+            weeks[idx] = merged_w
+            replaced = True
+            break
+    if not replaced:
+        weeks.append(new_entry)
+
+    weeks.sort(key=lambda x: _to_opt_int(x.get("week")) or 0)
+    rec["weeks"] = weeks
+    rec["total_weeks"] = max(int(rec.get("total_weeks") or 0), len(weeks))
+
+    # Recompute summary j_sum and k_end safely without wiping historical m_total unless incomplete
+    summary = dict(rec.get("summary_row") or {})
+    avail_cases = [float(w["week_cases_agg"]) for w in weeks if w.get("week_cases_agg") is not None]
+    if avail_cases:
+        summary["j_sum"] = round(sum(avail_cases), 0)
+    avail_cums = [float(w["cum_agg"]) for w in weeks if w.get("cum_agg") is not None]
+    if avail_cums:
+        summary["k_end"] = round(avail_cums[-1], 0)
+    if not summary.get("boundary_scope"):
+        summary["boundary_scope"] = boundary_scope
+    rec["summary_row"] = summary
+    months[key] = rec
+
+    max_mc = int(ds.get("max_monthly_cases") or 0)
+    for m_rec in months.values():
+        sr = m_rec.get("summary_row") or {}
+        cand = sr.get("m_total") if sr.get("m_total") is not None else sr.get("j_sum")
+        if cand is not None and float(cand) > max_mc:
+            max_mc = int(round(float(cand)))
+
+    updated_ds = {
+        "months": months,
+        "years": sorted(years_set, reverse=True),
+        "max_monthly_cases": max_mc,
+        "source_path": str(ds.get("source_path") or "hcmc_official_2023_2026"),
+    }
+    serialized = _serialize_official_payload(updated_ds)
+
+    mongo_ok = False
+    if mongo_data_service and getattr(mongo_data_service, "is_connected", False):
+        try:
+            mongo_ok = bool(
+                mongo_data_service.save_json_document(
+                    "hcmc_official_2023_2026",
+                    serialized,
+                    collection_name="hcmc_official_cases",
+                )
+            )
+        except Exception:
+            mongo_ok = False
+
+    if (not mongo_ok) or overlay_path is not None or getattr(mongo_data_service, "write_local_cache", False):
+        ov_p = Path(
+            overlay_path
+            if overlay_path is not None
+            else getattr(
+                paths,
+                "HCMC_OFFICIAL_OVERLAY_FILE",
+                paths.PROCESSED_DIR / "hcmc_official_cases_overlay.json",
+            )
+        )
+        try:
+            ov_p.parent.mkdir(parents=True, exist_ok=True)
+            ov_p.write_text(
+                json.dumps(serialized, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+        except Exception:
+            pass
+
+    return {
+        "year": yr,
+        "month": mo,
+        "week": wk,
+        "replaced": replaced,
+        "mongo_saved": mongo_ok,
+        "week_record": new_entry,
+        "dataset": updated_ds,
+    }
+
+
 def load_hcmc_official_excel(xlsx_path: Optional[Path] = None) -> Dict[str, Any]:
     """Đọc & chuẩn hóa số liệu ca mắc SXH TP.HCM theo tuần/tháng (ưu tiên MongoDB, fallback Excel local)."""
     if xlsx_path is not None:
@@ -361,12 +582,15 @@ def load_hcmc_official_excel(xlsx_path: Optional[Path] = None) -> Dict[str, Any]
             )
             rec["total_weeks"] = len(rec["weeks"])
 
-    return {
+    ds_out = {
         "months": months,
         "years": sorted(years_set, reverse=True),
         "max_monthly_cases": max_monthly_cases,
         "source_path": str(target),
     }
+    if xlsx_path is None:
+        return _apply_local_overlay(ds_out)
+    return ds_out
 
 
 def _evaluate_month_record(rec: Optional[Dict[str, Any]]) -> Dict[str, Any]:
